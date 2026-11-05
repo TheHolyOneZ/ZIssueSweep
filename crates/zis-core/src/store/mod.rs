@@ -68,8 +68,7 @@ pub fn now_iso() -> String {
 }
 
 pub fn iso_days_ago(days: i64) -> String {
-    (chrono::Utc::now() - chrono::Duration::days(days))
-        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+    (chrono::Utc::now() - chrono::Duration::days(days)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
 pub fn iso_shift_secs(iso: &str, secs: i64) -> String {

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1e26"/>
+      <stop offset="1" stop-color="#07080b"/>
+    </linearGradient>
+    <linearGradient id="zg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1ffb0"/>
+      <stop offset="0.55" stop-color="#c8ff3d"/>
+      <stop offset="1" stop-color="#7dff6a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.22" cy="0.82" r="0.85">
+      <stop offset="0" stop-color="#c8ff3d" stop-opacity="0.42"/>
+      <stop offset="0.6" stop-color="#c8ff3d" stop-opacity="0.04"/>
+      <stop offset="1" stop-color="#c8ff3d" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="beam" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#c8ff3d" stop-opacity="0"/>
+      <stop offset="1" stop-color="#c8ff3d" stop-opacity="0.55"/>
+    </linearGradient>
+    <clipPath id="tile"><rect x="64" y="64" width="896" height="896" rx="224"/></clipPath>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="224" fill="url(#bg)"/>
+  <g clip-path="url(#tile)">
+    <rect x="64" y="64" width="896" height="896" fill="url(#glow)"/>
+    <path d="M200 824 L824 200 L960 200 L960 64 L64 64 L64 824 Z" fill="url(#beam)" opacity="0.10"/>
+    <g fill="none" stroke="#c8ff3d" stroke-linecap="round">
+      <path d="M200 560 A 264 264 0 0 1 464 824" stroke-opacity="0.16" stroke-width="14" transform="rotate(-90 200 824)"/>
+      <path d="M200 400 A 424 424 0 0 1 624 824" stroke-opacity="0.10" stroke-width="12" transform="rotate(-90 200 824)"/>
+      <path d="M200 240 A 584 584 0 0 1 784 824" stroke-opacity="0.06" stroke-width="10" transform="rotate(-90 200 824)"/>
+    </g>
+  </g>
+  <path d="M318 322 H 706 L 318 702 H 706" fill="none" stroke="url(#zg)" stroke-width="104" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="706" cy="702" r="30" fill="#0a0b0d"/>
+  <rect x="64" y="64" width="896" height="896" rx="224" fill="none" stroke="#ffffff" stroke-opacity="0.07" stroke-width="4"/>
+</svg>

@@ -78,11 +78,7 @@ impl GitHub {
         let body = json!({ "query": query, "variables": variables });
         let response = self.execute(Method::POST, &self.graphql_url, Some(&body), false).await?;
         let envelope: GqlEnvelope<T> = response.json().await?;
-        if let Some(limited) = envelope
-            .errors
-            .iter()
-            .find(|e| e.kind.as_deref() == Some("RATE_LIMITED"))
-        {
+        if let Some(limited) = envelope.errors.iter().find(|e| e.kind.as_deref() == Some("RATE_LIMITED")) {
             return Err(Error::RateLimited { reset_at: limited.message.clone() });
         }
         Ok((envelope.data, envelope.errors))

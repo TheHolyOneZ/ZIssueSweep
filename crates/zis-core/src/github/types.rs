@@ -1,8 +1,7 @@
 use serde::Deserialize;
 
 use crate::models::{
-    Actor, AssignableUser, Comment, Label, RateLimit, ReactionContent, ReactionGroup,
-    TimelineEvent, Viewer,
+    Actor, AssignableUser, Comment, Label, RateLimit, ReactionContent, ReactionGroup, TimelineEvent, Viewer,
 };
 
 #[derive(Debug, Clone, Deserialize)]
@@ -33,10 +32,7 @@ impl<T> Connection<T> {
     }
 
     pub fn next_cursor(&self) -> Option<String> {
-        self.page_info
-            .as_ref()
-            .filter(|p| p.has_next_page)
-            .and_then(|p| p.end_cursor.clone())
+        self.page_info.as_ref().filter(|p| p.has_next_page).and_then(|p| p.end_cursor.clone())
     }
 }
 
@@ -305,27 +301,15 @@ impl GqlTimelineItem {
         let created_at = self.created_at?;
         let actor = self.actor.map(Actor::from);
         Some(match self.typename.as_str() {
-            "LabeledEvent" => {
-                TimelineEvent::Labeled { id, created_at, actor, label: self.label?.into() }
+            "LabeledEvent" => TimelineEvent::Labeled { id, created_at, actor, label: self.label?.into() },
+            "UnlabeledEvent" => TimelineEvent::Unlabeled { id, created_at, actor, label: self.label?.into() },
+            "AssignedEvent" => {
+                TimelineEvent::Assigned { id, created_at, actor, assignee: self.assignee.map(Into::into) }
             }
-            "UnlabeledEvent" => {
-                TimelineEvent::Unlabeled { id, created_at, actor, label: self.label?.into() }
+            "UnassignedEvent" => {
+                TimelineEvent::Unassigned { id, created_at, actor, assignee: self.assignee.map(Into::into) }
             }
-            "AssignedEvent" => TimelineEvent::Assigned {
-                id,
-                created_at,
-                actor,
-                assignee: self.assignee.map(Into::into),
-            },
-            "UnassignedEvent" => TimelineEvent::Unassigned {
-                id,
-                created_at,
-                actor,
-                assignee: self.assignee.map(Into::into),
-            },
-            "ClosedEvent" => {
-                TimelineEvent::Closed { id, created_at, actor, state_reason: self.state_reason }
-            }
+            "ClosedEvent" => TimelineEvent::Closed { id, created_at, actor, state_reason: self.state_reason },
             "ReopenedEvent" => TimelineEvent::Reopened { id, created_at, actor },
             "RenamedTitleEvent" => TimelineEvent::Renamed {
                 id,

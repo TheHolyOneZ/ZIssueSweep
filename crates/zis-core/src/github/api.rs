@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use super::client::GitHub;
 use super::queries;
 use super::types::{
-    Connection, GqlAssignable, GqlComment, GqlIssue, GqlLabel, GqlRateLimit, GqlReactionGroup,
-    GqlRepo, GqlTimelineItem, GqlViewer,
+    Connection, GqlAssignable, GqlComment, GqlIssue, GqlLabel, GqlRateLimit, GqlReactionGroup, GqlRepo,
+    GqlTimelineItem, GqlViewer,
 };
 use crate::error::{Error, Result};
 use crate::models::{
@@ -263,9 +263,8 @@ impl GitHub {
     }
 
     pub async fn assignable_users(&self, repo_id: &str, query: Option<&str>) -> Result<Vec<AssignableUser>> {
-        let data: NodeData<AssignableNode> = self
-            .graphql(queries::ASSIGNABLE_USERS, json!({ "id": repo_id, "query": query }))
-            .await?;
+        let data: NodeData<AssignableNode> =
+            self.graphql(queries::ASSIGNABLE_USERS, json!({ "id": repo_id, "query": query })).await?;
         Ok(data
             .node
             .map(|n| n.assignable_users.items().into_iter().map(Into::into).collect())
@@ -273,9 +272,8 @@ impl GitHub {
     }
 
     pub async fn mentionable_users(&self, repo_id: &str, query: Option<&str>) -> Result<Vec<AssignableUser>> {
-        let data: NodeData<AssignableNode> = self
-            .graphql(queries::MENTIONABLE_USERS, json!({ "id": repo_id, "query": query }))
-            .await?;
+        let data: NodeData<AssignableNode> =
+            self.graphql(queries::MENTIONABLE_USERS, json!({ "id": repo_id, "query": query })).await?;
         Ok(data
             .node
             .map(|n| n.assignable_users.items().into_iter().map(Into::into).collect())
@@ -288,9 +286,8 @@ impl GitHub {
     }
 
     pub async fn add_comment(&self, subject_id: &str, body: &str) -> Result<Comment> {
-        let data: AddCommentData = self
-            .graphql(&queries::add_comment(), json!({ "subjectId": subject_id, "body": body }))
-            .await?;
+        let data: AddCommentData =
+            self.graphql(&queries::add_comment(), json!({ "subjectId": subject_id, "body": body })).await?;
         Ok(data.add_comment.comment_edge.node.into())
     }
 
@@ -307,9 +304,8 @@ impl GitHub {
 
     pub async fn set_reaction(&self, subject_id: &str, content: ReactionContent, on: bool) -> Result<()> {
         let query = if on { queries::ADD_REACTION } else { queries::REMOVE_REACTION };
-        let _: Value = self
-            .graphql(query, json!({ "subjectId": subject_id, "content": content.as_graphql() }))
-            .await?;
+        let _: Value =
+            self.graphql(query, json!({ "subjectId": subject_id, "content": content.as_graphql() })).await?;
         Ok(())
     }
 
@@ -349,9 +345,8 @@ impl GitHub {
     }
 
     pub async fn close_issue(&self, id: &str, reason: CloseReason) -> Result<()> {
-        let _: Value = self
-            .graphql(queries::CLOSE_ISSUE, json!({ "id": id, "reason": reason.as_graphql() }))
-            .await?;
+        let _: Value =
+            self.graphql(queries::CLOSE_ISSUE, json!({ "id": id, "reason": reason.as_graphql() })).await?;
         Ok(())
     }
 
@@ -361,9 +356,8 @@ impl GitHub {
     }
 
     pub async fn update_issue(&self, id: &str, title: Option<&str>, body: Option<&str>) -> Result<()> {
-        let _: Value = self
-            .graphql(queries::UPDATE_ISSUE, json!({ "id": id, "title": title, "body": body }))
-            .await?;
+        let _: Value =
+            self.graphql(queries::UPDATE_ISSUE, json!({ "id": id, "title": title, "body": body })).await?;
         Ok(())
     }
 
@@ -401,7 +395,12 @@ impl GitHub {
         Ok(label.into())
     }
 
-    pub async fn update_label(&self, full_name: &str, current_name: &str, input: &LabelInput) -> Result<Label> {
+    pub async fn update_label(
+        &self,
+        full_name: &str,
+        current_name: &str,
+        input: &LabelInput,
+    ) -> Result<Label> {
         let body = json!({
             "new_name": input.name.trim(),
             "color": normalize_color(&input.color),

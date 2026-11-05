@@ -11,8 +11,8 @@ use crate::github::queries::{self, SweepTarget};
 use crate::github::types::{Connection, GqlIssue, GqlRateLimit, reaction_groups};
 use crate::models::{
     Affiliation, AssignableUser, CloseReason, Comment, IssueDetail, IssueSummary, Label, LabelInput,
-    NewIssueInput, RateLimit, ReactionContent, Repo, SweepPhase, SweepProgress, SweepReport,
-    SweepEventKind, Viewer,
+    NewIssueInput, RateLimit, ReactionContent, Repo, SweepEventKind, SweepPhase, SweepProgress, SweepReport,
+    Viewer,
 };
 use crate::store::{ApplyContext, IssueRecord, RepoRecord, Store, iso_days_ago, iso_shift_secs, now_iso};
 
@@ -119,7 +119,9 @@ impl Engine {
             self.store.set_rate_limit(&rate)?;
         }
         let mut list: Vec<RepoRecord> = records.into_values().collect();
-        list.sort_by(|a, b| a.affiliation.rank().cmp(&b.affiliation.rank()).then(a.full_name.cmp(&b.full_name)));
+        list.sort_by(|a, b| {
+            a.affiliation.rank().cmp(&b.affiliation.rank()).then(a.full_name.cmp(&b.full_name))
+        });
         let count = self.store.upsert_repos(&list, true)?;
         self.store.meta_set("last_discovery", &now_iso())?;
         Ok(count)
@@ -132,9 +134,8 @@ impl Engine {
             .trim_start_matches("https://github.com/")
             .trim_end_matches('/')
             .trim_end_matches(".git");
-        let (owner, name) = cleaned
-            .split_once('/')
-            .ok_or_else(|| Error::Other("use the owner/name format".into()))?;
+        let (owner, name) =
+            cleaned.split_once('/').ok_or_else(|| Error::Other("use the owner/name format".into()))?;
         let repo = self.gh.repo_by_name(owner, name).await?;
         let rec = RepoRecord::from_gql(repo, &viewer.login, Affiliation::Manual);
         let id = rec.id.clone();
@@ -170,12 +171,7 @@ impl Engine {
             let (last, last_full) = self.store.repo_sweep_marks(&repo.id)?;
             let import = last.is_none();
             let full = import || force_full || older_than_hours(last_full.as_deref(), full_hours);
-            plans.push(Plan {
-                since: if full { None } else { last },
-                open_only: full,
-                import,
-                repo,
-            });
+            plans.push(Plan { since: if full { None } else { last }, open_only: full, import, repo });
         }
 
         let total = plans.len() as u32;
@@ -185,11 +181,8 @@ impl Engine {
         let mut stream = futures::stream::iter(batches.into_iter().map(|batch| self.sweep_batch(batch)))
             .buffer_unordered(CONCURRENCY);
 
-        let mut report = SweepReport {
-            started_at: started_at.clone(),
-            full: force_full,
-            ..Default::default()
-        };
+        let mut report =
+            SweepReport { started_at: started_at.clone(), full: force_full, ..Default::default() };
         let mut done = 0u32;
         let mut rate: Option<RateLimit> = None;
         while let Some(result) = stream.next().await {
@@ -236,7 +229,8 @@ impl Engine {
         }
         drop(stream);
 
-        report.new_issues = report.events.iter().filter(|e| e.kind == SweepEventKind::NewIssue).count() as u32;
+        report.new_issues =
+            report.events.iter().filter(|e| e.kind == SweepEventKind::NewIssue).count() as u32;
         report.new_comments =
             report.events.iter().filter(|e| e.kind == SweepEventKind::NewComment).count() as u32;
         self.store.record_events(&report.events)?;
@@ -263,7 +257,8 @@ impl Engine {
             })
             .collect();
         let query = queries::sweep_batch(&targets, PAGE_SIZE);
-        let (data, errors) = self.gh.graphql_partial::<Value>(&query, Value::Object(Default::default())).await?;
+        let (data, errors) =
+            self.gh.graphql_partial::<Value>(&query, Value::Object(Default::default())).await?;
         let mut data = data.unwrap_or(Value::Null);
         let rate = data
             .get("rateLimit")
@@ -291,7 +286,12 @@ impl Engine {
             let parsed: RepoIssues = match serde_json::from_value(node) {
                 Ok(p) => p,
                 Err(err) => {
-                    outcomes.push(RepoOutcome { plan, issues: Vec::new(), complete: false, error: Some(err.to_string()) });
+                    outcomes.push(RepoOutcome {
+                        plan,
+                        issues: Vec::new(),
+                        complete: false,
+                        error: Some(err.to_string()),
+                    });
                     continue;
                 }
             };
@@ -375,7 +375,13 @@ impl Engine {
             viewer_did_author: fetch.detail.viewer_did_author,
             reactions: reaction_groups(fetch.detail.reaction_groups),
             comments: fetch.comments.into_iter().map(Comment::from).collect(),
-            timeline: fetch.detail.timeline_items.items().into_iter().filter_map(|t| t.into_event()).collect(),
+            timeline: fetch
+                .detail
+                .timeline_items
+                .items()
+                .into_iter()
+                .filter_map(|t| t.into_event())
+                .collect(),
             fetched_at: now_iso(),
         };
         self.store.save_detail(&detail)?;
@@ -447,7 +453,12 @@ impl Engine {
         self.refreshed(issue_id).await
     }
 
-    pub async fn update_issue(&self, issue_id: &str, title: Option<&str>, body: Option<&str>) -> Result<IssueDetail> {
+    pub async fn update_issue(
+        &self,
+        issue_id: &str,
+        title: Option<&str>,
+        body: Option<&str>,
+    ) -> Result<IssueDetail> {
         self.gh.update_issue(issue_id, title, body).await?;
         self.refreshed(issue_id).await
     }
@@ -456,7 +467,13 @@ impl Engine {
         let viewer = self.ensure_viewer().await?;
         let issue = self
             .gh
-            .create_issue(&input.repo_id, input.title.trim(), &input.body, &input.label_ids, &input.assignee_ids)
+            .create_issue(
+                &input.repo_id,
+                input.title.trim(),
+                &input.body,
+                &input.label_ids,
+                &input.assignee_ids,
+            )
             .await?;
         let id = issue.id.clone();
         let record = IssueRecord::from_gql(issue, &input.repo_id);

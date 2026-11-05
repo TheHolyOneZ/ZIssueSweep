@@ -6,7 +6,7 @@ use super::{Store, iso_days_ago, now_iso};
 use crate::error::{Error, Result};
 use crate::github::types::GqlIssue;
 use crate::models::{
-    Actor, ActivityEntry, DayCount, Facet, Facets, IssueDetail, IssueFilter, IssuePage, IssueRef,
+    ActivityEntry, Actor, DayCount, Facet, Facets, IssueDetail, IssueFilter, IssuePage, IssueRef,
     IssueSummary, Label, Lens, LensCount, Overview, RepoStat, SortKey, SweepEvent, SweepEventKind,
     UnreadKind,
 };
@@ -184,11 +184,9 @@ pub(crate) fn apply_issue(
     ctx: &ApplyContext<'_>,
 ) -> Result<Vec<SweepEvent>> {
     let existing = tx
-        .query_row(
-            "SELECT state, comment_count FROM issues WHERE id = ?1",
-            params![rec.id],
-            |row| Ok(Existing { state: row.get(0)?, comment_count: row.get(1)? }),
-        )
+        .query_row("SELECT state, comment_count FROM issues WHERE id = ?1", params![rec.id], |row| {
+            Ok(Existing { state: row.get(0)?, comment_count: row.get(1)? })
+        })
         .optional()?;
     upsert_issue(tx, rec, ctx.now)?;
 
@@ -231,7 +229,12 @@ pub(crate) fn apply_issue(
             if old.state != rec.state {
                 let kind =
                     if rec.state == "CLOSED" { SweepEventKind::Closed } else { SweepEventKind::Reopened };
-                events.push(event(kind, None, rec.closed_at.clone().unwrap_or_else(|| rec.updated_at.clone()), ""));
+                events.push(event(
+                    kind,
+                    None,
+                    rec.closed_at.clone().unwrap_or_else(|| rec.updated_at.clone()),
+                    "",
+                ));
             }
             if viewer_last {
                 mark_seen_tx(tx, &rec.id, ctx.now)?;
@@ -320,11 +323,7 @@ impl Where {
     }
 
     fn sql(&self) -> String {
-        if self.clauses.is_empty() {
-            String::new()
-        } else {
-            format!("WHERE {}", self.clauses.join(" AND "))
-        }
+        if self.clauses.is_empty() { String::new() } else { format!("WHERE {}", self.clauses.join(" AND ")) }
     }
 }
 
@@ -457,10 +456,9 @@ fn build_where(filter: &IssueFilter, viewer: &str, stale_days: u32) -> Where {
                 "(i.number = ? OR i.rowid IN (SELECT rowid FROM issues_fts WHERE issues_fts MATCH ?))",
                 [Value::Integer(n), Value::Text(q)],
             ),
-            (Some(q), None) => w.add(
-                "i.rowid IN (SELECT rowid FROM issues_fts WHERE issues_fts MATCH ?)",
-                [Value::Text(q)],
-            ),
+            (Some(q), None) => {
+                w.add("i.rowid IN (SELECT rowid FROM issues_fts WHERE issues_fts MATCH ?)", [Value::Text(q)])
+            }
             (None, Some(n)) => w.add("i.number = ?", [Value::Integer(n)]),
             (None, None) => {}
         }
@@ -590,7 +588,8 @@ impl Store {
                     let mut params = vec![Value::Text(now)];
                     params.extend(w.params.iter().cloned());
                     let sql = format!("SELECT COUNT(*) {SUMMARY_FROM} {}", w.sql());
-                    let count: i64 = conn.query_row(&sql, params_from_iter(params.iter()), |row| row.get(0))?;
+                    let count: i64 =
+                        conn.query_row(&sql, params_from_iter(params.iter()), |row| row.get(0))?;
                     Ok(LensCount { lens: *lens, count })
                 })
             })

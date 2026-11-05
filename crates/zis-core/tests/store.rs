@@ -1,6 +1,8 @@
-use zis_core::models::{Actor, Affiliation, IssueFilter, Label, Lens, SortKey, SweepEventKind, UnreadKind, Viewer};
-use zis_core::store::{ApplyContext, IssueRecord, RepoRecord, iso_days_ago, now_iso};
 use zis_core::Store;
+use zis_core::models::{
+    Actor, Affiliation, IssueFilter, Label, Lens, SortKey, SweepEventKind, UnreadKind, Viewer,
+};
+use zis_core::store::{ApplyContext, IssueRecord, RepoRecord, iso_days_ago, now_iso};
 
 fn repo(id: &str, owner: &str, name: &str) -> RepoRecord {
     RepoRecord {
@@ -49,9 +51,7 @@ fn issue(id: &str, repo_id: &str, number: i64, author: &str, updated: &str) -> I
 
 fn setup() -> Store {
     let store = Store::open_in_memory().unwrap();
-    store
-        .set_viewer(&Viewer { login: "zed".into(), name: None, avatar_url: String::new() })
-        .unwrap();
+    store.set_viewer(&Viewer { login: "zed".into(), name: None, avatar_url: String::new() }).unwrap();
     store.upsert_repos(&[repo("R1", "zed", "app"), repo("R2", "acme", "lib")], true).unwrap();
     store
 }
@@ -122,7 +122,9 @@ fn viewer_activity_is_auto_read() {
     let store = setup();
     let now = now_iso();
     let cutoff = iso_days_ago(14);
-    store.apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+    store
+        .apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false))
+        .unwrap();
     let mut mine = issue("I1", "R1", 1, "alice", &now);
     mine.comment_count = 1;
     mine.last_comment_author = Some("ZED".into());
@@ -148,23 +150,47 @@ fn filters_labels_repos_text_and_sorting() {
     store.apply_issues(&[a, b], "mixed", &ctx(&now, &cutoff, false)).unwrap();
 
     let by_label = store
-        .list_issues(&IssueFilter { lens: Lens::Open, labels: vec!["BUG".into()], ..Default::default() }, "zed", 30, 50, 0)
+        .list_issues(
+            &IssueFilter { lens: Lens::Open, labels: vec!["BUG".into()], ..Default::default() },
+            "zed",
+            30,
+            50,
+            0,
+        )
         .unwrap();
     assert_eq!(by_label.total, 1);
 
     let by_repo = store
-        .list_issues(&IssueFilter { lens: Lens::Open, repos: vec!["lib".into()], ..Default::default() }, "zed", 30, 50, 0)
+        .list_issues(
+            &IssueFilter { lens: Lens::Open, repos: vec!["lib".into()], ..Default::default() },
+            "zed",
+            30,
+            50,
+            0,
+        )
         .unwrap();
     assert_eq!(by_repo.items[0].id, "I2");
 
     let by_text = store
-        .list_issues(&IssueFilter { lens: Lens::All, text: Some("readm".into()), ..Default::default() }, "zed", 30, 50, 0)
+        .list_issues(
+            &IssueFilter { lens: Lens::All, text: Some("readm".into()), ..Default::default() },
+            "zed",
+            30,
+            50,
+            0,
+        )
         .unwrap();
     assert_eq!(by_text.total, 1);
     assert_eq!(by_text.items[0].id, "I2");
 
     let by_number = store
-        .list_issues(&IssueFilter { lens: Lens::All, text: Some("#1".into()), ..Default::default() }, "zed", 30, 50, 0)
+        .list_issues(
+            &IssueFilter { lens: Lens::All, text: Some("#1".into()), ..Default::default() },
+            "zed",
+            30,
+            50,
+            0,
+        )
         .unwrap();
     assert_eq!(by_number.items[0].id, "I1");
 
@@ -174,12 +200,24 @@ fn filters_labels_repos_text_and_sorting() {
     assert_eq!(assigned.total, 1);
 
     let unassigned = store
-        .list_issues(&IssueFilter { lens: Lens::Open, no_assignee: true, ..Default::default() }, "zed", 30, 50, 0)
+        .list_issues(
+            &IssueFilter { lens: Lens::Open, no_assignee: true, ..Default::default() },
+            "zed",
+            30,
+            50,
+            0,
+        )
         .unwrap();
     assert_eq!(unassigned.items[0].id, "I2");
 
     let sorted = store
-        .list_issues(&IssueFilter { lens: Lens::Open, sort: SortKey::Comments, ..Default::default() }, "zed", 30, 50, 0)
+        .list_issues(
+            &IssueFilter { lens: Lens::Open, sort: SortKey::Comments, ..Default::default() },
+            "zed",
+            30,
+            50,
+            0,
+        )
         .unwrap();
     assert_eq!(sorted.items[0].id, "I2");
 
@@ -193,7 +231,9 @@ fn muted_repos_leave_inbox_but_stay_reachable() {
     let store = setup();
     let now = now_iso();
     let cutoff = iso_days_ago(14);
-    store.apply_issues(&[issue("I1", "R2", 1, "alice", &now)], "acme/lib", &ctx(&now, &cutoff, false)).unwrap();
+    store
+        .apply_issues(&[issue("I1", "R2", 1, "alice", &now)], "acme/lib", &ctx(&now, &cutoff, false))
+        .unwrap();
     store.set_repo_flags("R2", None, Some(true), None).unwrap();
     let inbox = store.list_issues(&IssueFilter::default(), "zed", 30, 50, 0).unwrap();
     assert_eq!(inbox.total, 0);
@@ -208,7 +248,9 @@ fn snoozing_hides_and_waking_restores() {
     let store = setup();
     let now = now_iso();
     let cutoff = iso_days_ago(14);
-    store.apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+    store
+        .apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false))
+        .unwrap();
     store.mark_read(&["I1".into()]).unwrap();
     store.snooze(&["I1".into()], "2999-01-01T00:00:00Z").unwrap();
     let counts = store.lens_counts("zed", 30).unwrap();
@@ -254,7 +296,9 @@ fn switching_accounts_resets_cache() {
     let store = setup();
     let now = now_iso();
     let cutoff = iso_days_ago(14);
-    store.apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+    store
+        .apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false))
+        .unwrap();
     store.set_viewer(&Viewer { login: "other".into(), name: None, avatar_url: String::new() }).unwrap();
     assert!(store.list_repos().unwrap().is_empty());
 }
