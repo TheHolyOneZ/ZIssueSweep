@@ -5,7 +5,7 @@ import type { IssuePage } from "@/bindings/IssuePage";
 import type { IssueSummary } from "@/bindings/IssueSummary";
 import { openExternal } from "@/lib/api";
 import { useHotkeys } from "@/lib/hotkeys";
-import { qk, useReadActions, useSweepNow } from "@/lib/queries";
+import { qk, useBulkActions, useReadActions, useSweepNow } from "@/lib/queries";
 import { type Section, useUi } from "@/stores/ui";
 import s from "../../App.module.css";
 import { ActivityPage } from "../activity/Activity";
@@ -41,6 +41,7 @@ function useShellHotkeys() {
   const client = useQueryClient();
   const filter = useCurrentFilter();
   const { markRead, markUnread, markFilter } = useReadActions();
+  const bulk = useBulkActions();
   const sweepNow = useSweepNow();
   const visible = useVisibleIssues();
   const ui = useUi.getState;
@@ -101,6 +102,10 @@ function useShellHotkeys() {
       }
     },
     "shift+e": () => markFilter.mutate(filter),
+    "shift+a": () => {
+      const ids = targets();
+      if (ids.length) bulk.assignSelf.mutate(ids, { onSuccess: () => ui().setChecked([]) });
+    },
     u: () => {
       const ids = targets();
       if (ids.length) markUnread.mutate(ids);

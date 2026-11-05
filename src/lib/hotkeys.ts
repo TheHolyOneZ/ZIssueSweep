@@ -96,6 +96,7 @@ export const SHORTCUTS: { group: string; items: { keys: string; label: string }[
       { keys: "S", label: "Snooze" },
       { keys: "L", label: "Edit labels" },
       { keys: "A", label: "Edit assignees" },
+      { keys: "Shift+A", label: "Assign me (selection or focused)" },
       { keys: "Shift+C", label: "Close or reopen" },
       { keys: "O", label: "Open on GitHub" },
     ],

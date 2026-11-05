@@ -363,14 +363,27 @@ pub struct IssueFilter {
     pub labels: Vec<String>,
     pub exclude_labels: Vec<String>,
     pub assignees: Vec<String>,
+    pub exclude_assignees: Vec<String>,
     pub authors: Vec<String>,
+    pub exclude_authors: Vec<String>,
     pub state: Option<String>,
     pub unread_only: bool,
+    pub needs_reply: bool,
     pub no_assignee: bool,
     pub no_label: bool,
+    pub no_comments: bool,
     pub text: Option<String>,
     pub sort: SortKey,
     pub include_muted: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BulkResult {
+    pub done: u32,
+    pub skipped: u32,
+    pub failed: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Eq)]

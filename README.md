@@ -89,6 +89,7 @@ The first sweep imports open issues. Anything updated within the import window (
 | `X` | Select for bulk actions |
 | `S` | Snooze |
 | `L` / `A` | Edit labels / assignees |
+| `Shift` `A` | Assign me to the selection or focused issue |
 | `C` / `R` | Comment / reply to latest comment |
 | `Shift` `C` | Close or reopen |
 | `O` | Open on GitHub |

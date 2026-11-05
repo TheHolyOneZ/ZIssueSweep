@@ -319,3 +319,56 @@ fn saved_views_and_settings_roundtrip() {
     store.set_settings(&settings).unwrap();
     assert_eq!(store.settings().unwrap().sweep_interval_min, 10);
 }
+
+#[test]
+fn exclusion_needs_reply_and_no_comment_filters() {
+    let store = setup();
+    let now = now_iso();
+    let cutoff = iso_days_ago(14);
+    let mut mine = issue("I1", "R1", 1, "alice", &now);
+    mine.assignees = vec![Actor { login: "zed".into(), avatar_url: String::new() }];
+    let mut answered = issue("I2", "R1", 2, "bob", &now);
+    answered.comment_count = 3;
+    answered.last_comment_author = Some("zed".into());
+    let own = issue("I3", "R1", 3, "zed", &now);
+    store.apply_issues(&[mine, answered, own], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+    let ids = |f: IssueFilter| {
+        let mut v: Vec<String> =
+            store.list_issues(&f, "zed", 30, 50, 0).unwrap().items.into_iter().map(|i| i.id).collect();
+        v.sort();
+        v
+    };
+    let open = || IssueFilter { lens: Lens::Open, ..Default::default() };
+    assert_eq!(ids(IssueFilter { exclude_assignees: vec!["@me".into()], ..open() }), vec!["I2", "I3"]);
+    assert_eq!(ids(IssueFilter { exclude_authors: vec!["@me".into()], ..open() }), vec!["I1", "I2"]);
+    assert_eq!(ids(IssueFilter { needs_reply: true, ..open() }), vec!["I1"]);
+    assert_eq!(ids(IssueFilter { no_comments: true, ..open() }), vec!["I1", "I3"]);
+}
+
+#[test]
+fn local_patches_update_filters_and_state() {
+    let store = setup();
+    let now = now_iso();
+    let cutoff = iso_days_ago(14);
+    store
+        .apply_issues(&[issue("I1", "R1", 1, "alice", &now)], "zed/app", &ctx(&now, &cutoff, false))
+        .unwrap();
+    store.add_assignee_local("I1", &Actor { login: "zed".into(), avatar_url: String::new() }).unwrap();
+    store
+        .add_label_local(
+            "I1",
+            &Label { id: "L9".into(), name: "triaged".into(), color: "00ff00".into(), description: None },
+        )
+        .unwrap();
+    let summary = store.get_issue("I1", "zed").unwrap();
+    assert_eq!(summary.assignees.len(), 1);
+    assert_eq!(summary.labels[0].name, "triaged");
+    let assigned = store
+        .list_issues(&IssueFilter { lens: Lens::Assigned, ..Default::default() }, "zed", 30, 50, 0)
+        .unwrap();
+    assert_eq!(assigned.total, 1);
+    store.set_state_local("I1", "CLOSED", Some("NOT_PLANNED")).unwrap();
+    let closed = store.get_issue("I1", "zed").unwrap();
+    assert_eq!(closed.state, "CLOSED");
+    assert_eq!(closed.state_reason.as_deref(), Some("NOT_PLANNED"));
+}

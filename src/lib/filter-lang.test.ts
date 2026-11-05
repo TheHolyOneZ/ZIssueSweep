@@ -3,6 +3,8 @@ import {
   activeFragment,
   buildFilter,
   parseQuery,
+  toggleToken,
+  tokenActive,
   tokenize,
   withoutToken,
   withToken,
@@ -28,6 +30,26 @@ describe("filter language", () => {
     expect(filter.noAssignee).toBe(true);
     expect(filter.noLabel).toBe(true);
     expect(filter.assignees).toEqual(["@me"]);
+  });
+
+  it("parses exclusions and new flags", () => {
+    const { filter } = parseQuery("-assignee:@me -author:@me is:needs-reply no:comment");
+    expect(filter.excludeAssignees).toEqual(["@me"]);
+    expect(filter.excludeAuthors).toEqual(["@me"]);
+    expect(filter.needsReply).toBe(true);
+    expect(filter.noComments).toBe(true);
+  });
+
+  it("toggles tokens on and off and flips negation", () => {
+    let q = toggleToken("", "assignee", "@me", true);
+    expect(q).toBe("-assignee:@me");
+    expect(tokenActive(q, "assignee", "@me", true)).toBe(true);
+    q = toggleToken(q, "assignee", "@me");
+    expect(q).toBe("assignee:@me");
+    q = toggleToken(q, "assignee", "@me");
+    expect(q).toBe("");
+    q = toggleToken("crash no:label", "no", "label");
+    expect(q).toBe("crash");
   });
 
   it("treats unknown keys as text", () => {

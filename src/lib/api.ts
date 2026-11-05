@@ -1,5 +1,6 @@
 import type { ActivityEntry } from "@/bindings/ActivityEntry";
 import type { AssignableUser } from "@/bindings/AssignableUser";
+import type { BulkResult } from "@/bindings/BulkResult";
 import type { CloseReason } from "@/bindings/CloseReason";
 import type { Facets } from "@/bindings/Facets";
 import type { IssueDetail } from "@/bindings/IssueDetail";
@@ -105,6 +106,9 @@ export interface Backend {
   savedViews(): Promise<SavedView[]>;
   saveView(id: number | null, name: string, query: string, icon: string): Promise<SavedView>;
   deleteView(id: number): Promise<void>;
+  bulkAssignSelf(ids: string[]): Promise<BulkResult>;
+  bulkAddLabel(ids: string[], name: string): Promise<BulkResult>;
+  bulkClose(ids: string[], reason: CloseReason): Promise<BulkResult>;
 }
 
 export interface BackendEvents {
@@ -179,6 +183,9 @@ async function tauriBackend(): Promise<{ backend: Backend; events: BackendEvents
     savedViews: () => call<SavedView[]>("saved_views")(),
     saveView: (id, name, query, icon) => call<SavedView>("save_view")({ id, name, query, icon }),
     deleteView: (id) => call<void>("delete_view")({ id }),
+    bulkAssignSelf: (ids) => call<BulkResult>("bulk_assign_self")({ ids }),
+    bulkAddLabel: (ids, name) => call<BulkResult>("bulk_add_label")({ ids, name }),
+    bulkClose: (ids, reason) => call<BulkResult>("bulk_close")({ ids, reason }),
   };
   const sub =
     <T>(name: string) =>

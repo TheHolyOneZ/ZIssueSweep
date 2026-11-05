@@ -2,9 +2,9 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 use tauri_plugin_autostart::ManagerExt;
 use zis_core::models::{
-    ActivityEntry, AssignableUser, CloseReason, Facets, IssueDetail, IssueFilter, IssuePage, IssueSummary,
-    Label, LabelInput, LensCount, NewIssueInput, Overview, ReactionContent, Repo, SavedView, Settings,
-    SweepReport, Viewer,
+    ActivityEntry, AssignableUser, BulkResult, CloseReason, Facets, IssueDetail, IssueFilter, IssuePage,
+    IssueSummary, Label, LabelInput, LensCount, NewIssueInput, Overview, ReactionContent, Repo, SavedView,
+    Settings, SweepReport, Viewer,
 };
 use zis_core::{Engine, Error, GitHub, Result};
 
@@ -424,4 +424,39 @@ pub fn save_view(
 #[tauri::command]
 pub fn delete_view(state: State<'_, AppState>, id: i64) -> Cmd<()> {
     state.store.delete_view(id)
+}
+
+#[tauri::command]
+pub async fn bulk_assign_self(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+) -> Cmd<BulkResult> {
+    let result = state.engine()?.bulk_assign_self(&ids).await?;
+    sweeper::refresh_badges(&app);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn bulk_add_label(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    name: String,
+) -> Cmd<BulkResult> {
+    let result = state.engine()?.bulk_add_label(&ids, &name).await?;
+    sweeper::refresh_badges(&app);
+    Ok(result)
+}
+
+#[tauri::command]
+pub async fn bulk_close(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    ids: Vec<String>,
+    reason: CloseReason,
+) -> Cmd<BulkResult> {
+    let result = state.engine()?.bulk_close(&ids, reason).await?;
+    sweeper::refresh_badges(&app);
+    Ok(result)
 }

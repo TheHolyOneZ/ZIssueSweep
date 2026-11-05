@@ -429,9 +429,29 @@ fn build_where(filter: &IssueFilter, viewer: &str, stale_days: u32) -> Where {
             list,
         );
     }
+    if !filter.exclude_assignees.is_empty() {
+        let list = lower_list(&filter.exclude_assignees, viewer);
+        w.add(
+            format!(
+                "NOT EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND lower(a.login) IN ({}))",
+                placeholders(list.len())
+            ),
+            list,
+        );
+    }
     if !filter.authors.is_empty() {
         let list = lower_list(&filter.authors, viewer);
         w.add(format!("lower(COALESCE(i.author_login, '')) IN ({})", placeholders(list.len())), list);
+    }
+    if !filter.exclude_authors.is_empty() {
+        let list = lower_list(&filter.exclude_authors, viewer);
+        w.add(format!("lower(COALESCE(i.author_login, '')) NOT IN ({})", placeholders(list.len())), list);
+    }
+    if filter.needs_reply {
+        w.add(needs_reply_sql("?", "?"), [text(&viewer_lc), text(&viewer_lc)]);
+    }
+    if filter.no_comments {
+        w.add("i.comment_count = 0", []);
     }
     if let Some(state) = filter.state.as_deref() {
         match state.to_lowercase().as_str() {
@@ -496,6 +516,66 @@ impl Store {
     pub fn upsert_issue_record(&self, rec: &IssueRecord) -> Result<()> {
         let now = now_iso();
         self.with_tx(|tx| upsert_issue(tx, rec, &now))
+    }
+
+    pub fn add_assignee_local(&self, issue_id: &str, actor: &Actor) -> Result<()> {
+        self.with_tx(|tx| {
+            let json: Option<String> = tx
+                .query_row("SELECT assignees_json FROM issues WHERE id = ?1", params![issue_id], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            let mut list: Vec<Actor> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+            if !list.iter().any(|a| a.login.eq_ignore_ascii_case(&actor.login)) {
+                list.push(actor.clone());
+            }
+            tx.execute(
+                "UPDATE issues SET assignees_json = ?2 WHERE id = ?1",
+                params![issue_id, serde_json::to_string(&list)?],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO issue_assignees (issue_id, login) VALUES (?1, ?2)",
+                params![issue_id, actor.login],
+            )?;
+            tx.execute("DELETE FROM details WHERE issue_id = ?1", params![issue_id])?;
+            Ok(())
+        })
+    }
+
+    pub fn add_label_local(&self, issue_id: &str, label: &Label) -> Result<()> {
+        self.with_tx(|tx| {
+            let json: Option<String> = tx
+                .query_row("SELECT labels_json FROM issues WHERE id = ?1", params![issue_id], |row| {
+                    row.get(0)
+                })
+                .optional()?;
+            let mut list: Vec<Label> = json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default();
+            if !list.iter().any(|l| l.name.eq_ignore_ascii_case(&label.name)) {
+                list.push(label.clone());
+            }
+            tx.execute(
+                "UPDATE issues SET labels_json = ?2 WHERE id = ?1",
+                params![issue_id, serde_json::to_string(&list)?],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO issue_labels (issue_id, name, color) VALUES (?1, ?2, ?3)",
+                params![issue_id, label.name, label.color],
+            )?;
+            tx.execute("DELETE FROM details WHERE issue_id = ?1", params![issue_id])?;
+            Ok(())
+        })
+    }
+
+    pub fn set_state_local(&self, issue_id: &str, state: &str, reason: Option<&str>) -> Result<()> {
+        let now = now_iso();
+        self.with_tx(|tx| {
+            tx.execute(
+                "UPDATE issues SET state = ?2, state_reason = ?3, closed_at = CASE WHEN ?2 = 'CLOSED' THEN ?4 ELSE NULL END WHERE id = ?1",
+                params![issue_id, state, reason, now],
+            )?;
+            tx.execute("DELETE FROM details WHERE issue_id = ?1", params![issue_id])?;
+            Ok(())
+        })
     }
 
     pub fn close_missing_open(&self, repo_id: &str, seen_ids: &[String]) -> Result<usize> {

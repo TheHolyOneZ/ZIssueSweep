@@ -10,9 +10,9 @@ use crate::github::GitHub;
 use crate::github::queries::{self, SweepTarget};
 use crate::github::types::{Connection, GqlIssue, GqlRateLimit, reaction_groups};
 use crate::models::{
-    Affiliation, AssignableUser, CloseReason, Comment, IssueDetail, IssueSummary, Label, LabelInput,
-    NewIssueInput, RateLimit, ReactionContent, Repo, SweepEventKind, SweepPhase, SweepProgress, SweepReport,
-    Viewer,
+    Actor, Affiliation, AssignableUser, BulkResult, CloseReason, Comment, IssueDetail, IssueSummary, Label,
+    LabelInput, NewIssueInput, RateLimit, ReactionContent, Repo, SweepEventKind, SweepPhase, SweepProgress,
+    SweepReport, Viewer,
 };
 use crate::store::{ApplyContext, IssueRecord, RepoRecord, Store, iso_days_ago, iso_shift_secs, now_iso};
 
@@ -487,6 +487,107 @@ impl Engine {
         self.store.upsert_issue_record(&record)?;
         self.store.mark_read(std::slice::from_ref(&id))?;
         self.store.get_issue(&id, &viewer.login)
+    }
+
+    fn absorb(result: &mut BulkResult, id: &str, outcome: Result<bool>) -> Result<()> {
+        match outcome {
+            Ok(true) => result.done += 1,
+            Ok(false) => result.skipped += 1,
+            Err(err @ (Error::Unauthorized | Error::RateLimited { .. })) => return Err(err),
+            Err(err) => result.failed.push(format!("{id}: {err}")),
+        }
+        Ok(())
+    }
+
+    pub async fn bulk_assign_self(&self, ids: &[String]) -> Result<BulkResult> {
+        let viewer = self.ensure_viewer().await?;
+        let user_id = self.gh.user_id(&viewer.login).await?;
+        let actor = Actor { login: viewer.login.clone(), avatar_url: viewer.avatar_url.clone() };
+        let outcomes = futures::stream::iter(ids.iter().cloned().map(|id| {
+            let user_id = user_id.clone();
+            let actor = actor.clone();
+            let viewer = viewer.login.clone();
+            async move {
+                let outcome = async {
+                    let summary = self.store.get_issue(&id, &viewer)?;
+                    if summary.assignees.iter().any(|a| a.login.eq_ignore_ascii_case(&viewer)) {
+                        return Ok(false);
+                    }
+                    self.gh.add_assignees(&id, std::slice::from_ref(&user_id)).await?;
+                    self.store.add_assignee_local(&id, &actor)?;
+                    Ok(true)
+                }
+                .await;
+                (id, outcome)
+            }
+        }))
+        .buffer_unordered(4)
+        .collect::<Vec<(String, Result<bool>)>>()
+        .await;
+        let mut result = BulkResult::default();
+        for (id, outcome) in outcomes {
+            Self::absorb(&mut result, &id, outcome)?;
+        }
+        Ok(result)
+    }
+
+    pub async fn bulk_add_label(&self, ids: &[String], name: &str) -> Result<BulkResult> {
+        let viewer = self.viewer_login()?;
+        let mut by_repo: HashMap<String, Vec<String>> = HashMap::new();
+        for id in ids {
+            by_repo.entry(self.store.issue_repo_id(id)?).or_default().push(id.clone());
+        }
+        let mut result = BulkResult::default();
+        for (repo_id, issue_ids) in by_repo {
+            let labels = match self.gh.repo_labels(&repo_id).await {
+                Ok(labels) => labels,
+                Err(err @ (Error::Unauthorized | Error::RateLimited { .. })) => return Err(err),
+                Err(err) => {
+                    for id in &issue_ids {
+                        result.failed.push(format!("{id}: {err}"));
+                    }
+                    continue;
+                }
+            };
+            let Some(label) = labels.into_iter().find(|l| l.name.eq_ignore_ascii_case(name.trim())) else {
+                result.skipped += issue_ids.len() as u32;
+                continue;
+            };
+            for id in issue_ids {
+                let outcome = async {
+                    let summary = self.store.get_issue(&id, &viewer)?;
+                    if summary.labels.iter().any(|l| l.name.eq_ignore_ascii_case(&label.name)) {
+                        return Ok(false);
+                    }
+                    self.gh.add_labels(&id, std::slice::from_ref(&label.id)).await?;
+                    self.store.add_label_local(&id, &label)?;
+                    Ok(true)
+                }
+                .await;
+                Self::absorb(&mut result, &id, outcome)?;
+            }
+        }
+        Ok(result)
+    }
+
+    pub async fn bulk_close(&self, ids: &[String], reason: CloseReason) -> Result<BulkResult> {
+        let viewer = self.viewer_login()?;
+        let mut result = BulkResult::default();
+        for id in ids {
+            let outcome = async {
+                let summary = self.store.get_issue(id, &viewer)?;
+                if summary.state == "CLOSED" {
+                    return Ok(false);
+                }
+                self.gh.close_issue(id, reason).await?;
+                self.store.set_state_local(id, "CLOSED", Some(reason.as_graphql()))?;
+                self.store.mark_read(std::slice::from_ref(id))?;
+                Ok(true)
+            }
+            .await;
+            Self::absorb(&mut result, id, outcome)?;
+        }
+        Ok(result)
     }
 
     pub async fn repo_labels(&self, repo_id: &str) -> Result<Vec<Label>> {

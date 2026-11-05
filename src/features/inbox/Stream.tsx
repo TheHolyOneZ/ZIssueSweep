@@ -6,6 +6,9 @@ import type { IssueSummary } from "@/bindings/IssueSummary";
 import { openExternal } from "@/lib/api";
 import { buildFilter, withToken } from "@/lib/filter-lang";
 import {
+  useAuth,
+  useBulkActions,
+  useFacets,
   useIssues,
   useReadActions,
   useRepoFlags,
@@ -15,13 +18,15 @@ import {
 } from "@/lib/queries";
 import { snoozePresets } from "@/lib/time";
 import { type GroupBy, toast, useSweep, useUi } from "@/stores/ui";
-import { RollingNumber, Skeleton } from "@/ui/Bits";
+import { LabelChip, RollingNumber, Skeleton } from "@/ui/Bits";
 import { Button, IconButton } from "@/ui/Button";
-import { ContextMenu, Menu, type MenuItem } from "@/ui/Popover";
+import { TextField } from "@/ui/Controls";
+import { ContextMenu, Menu, type MenuItem, Popover } from "@/ui/Popover";
 import { LENS_META } from "../shell/Sidebar";
 import { EmptyState, SweptClean } from "./Empty";
 import { FilterBar } from "./FilterBar";
 import { type CardHandlers, GroupHeader, IssueCard } from "./IssueCard";
+import { activeFilterCount, QuickFilters } from "./QuickFilters";
 import s from "./Stream.module.css";
 import { SweepingState, SweepStatus } from "./SweepStatus";
 
@@ -94,9 +99,13 @@ export function Stream({ split }: { split: boolean }) {
   const issues = useIssues(filter);
   const { markRead, markUnread, markFilter, snooze } = useReadActions();
   const flags = useRepoFlags();
+  const bulkActions = useBulkActions();
+  const { data: auth } = useAuth();
   const { data: repos } = useRepos();
   const sweepNow = useSweepNow();
   const sweepRunning = useSweep((st) => st.running);
+  const filtersOpen = useUi((st) => st.filtersOpen);
+  const filterCount = activeFilterCount(query);
   const [menu, setMenu] = useState<{ issue: IssueSummary; point: { x: number; y: number } } | null>(
     null,
   );
@@ -225,6 +234,18 @@ export function Stream({ split }: { split: boolean }) {
           hint: p.hint,
           onSelect: () => snooze.mutate({ ids: [i.id], until: p.until }),
         })),
+      ...(i.assignees.some(
+        (a) => a.login.toLowerCase() === (auth?.viewer?.login ?? "").toLowerCase(),
+      )
+        ? []
+        : [
+            {
+              key: "assign",
+              label: "Assign me",
+              icon: "user" as const,
+              onSelect: () => bulkActions.assignSelf.mutate([i.id]),
+            },
+          ]),
       { key: "d2", divider: true, label: "" },
       {
         key: "copy",
@@ -312,6 +333,17 @@ export function Stream({ split }: { split: boolean }) {
                 </Button>
               }
             />
+            <Button
+              variant="ghost"
+              size="sm"
+              icon="filter"
+              active={filtersOpen}
+              onClick={() => useUi.getState().toggleFilters()}
+              title="Show or hide quick filters"
+            >
+              Filters
+              {filterCount > 0 && <span className={s.filterCount}>{filterCount}</span>}
+            </Button>
             <Menu
               placement="bottom-end"
               width={190}
@@ -339,6 +371,7 @@ export function Stream({ split }: { split: boolean }) {
         </div>
         <div className={s.sub}>{subtitle}</div>
         <FilterBar />
+        <QuickFilters />
         <SweepStatus />
       </div>
       <div className={s.listWrap}>
@@ -424,78 +457,197 @@ export function Stream({ split }: { split: boolean }) {
             {issues.isFetchingNextPage && <div className={s.more}>Loading more…</div>}
           </div>
         )}
-        <BulkBar ids={checked} />
+        <BulkBar ids={checked} visibleIds={items.map((i) => i.id)} />
       </div>
       <ContextMenu items={contextItems} point={menu?.point ?? null} onClose={() => setMenu(null)} />
     </section>
   );
 }
 
-function BulkBar({ ids }: { ids: string[] }) {
+function BulkLabelPicker({ onPick }: { onPick: (name: string) => void }) {
+  const { data: facets } = useFacets();
+  const [search, setSearch] = useState("");
+  const labels = (facets?.labels ?? [])
+    .filter((l) => !search || l.value.toLowerCase().includes(search.toLowerCase()))
+    .slice(0, 60);
+  return (
+    <Popover
+      placement="top"
+      trigger={
+        <Button size="sm" variant="ghost" icon="tag">
+          Label
+        </Button>
+      }
+    >
+      {(close) => (
+        <div className={s.bulkPicker}>
+          <div className={s.bulkPickerHead}>
+            <TextField
+              autoFocus
+              icon="search"
+              placeholder="Add a label by name"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          <div className={s.bulkPickerList}>
+            {labels.map((l) => (
+              <button
+                key={l.value}
+                type="button"
+                className={s.bulkPickerItem}
+                onClick={() => {
+                  onPick(l.value);
+                  close();
+                }}
+              >
+                <LabelChip
+                  label={{ name: l.value, color: l.color ?? "888888", description: null }}
+                />
+                <span>{l.count}</span>
+              </button>
+            ))}
+            {labels.length === 0 && (
+              <div className={s.bulkPickerEmpty}>No label with that name in your repos.</div>
+            )}
+          </div>
+          <div className={s.bulkPickerHint}>
+            Added where the repository has a label with this name.
+          </div>
+        </div>
+      )}
+    </Popover>
+  );
+}
+
+function BulkBar({ ids, visibleIds }: { ids: string[]; visibleIds: string[] }) {
   const { markRead, markUnread, snooze } = useReadActions();
+  const bulk = useBulkActions();
   const clear = useCallback(() => useUi.getState().setChecked([]), []);
+  const busy = bulk.assignSelf.isPending || bulk.addLabel.isPending || bulk.close.isPending;
+  const allSelected = visibleIds.length > 0 && visibleIds.every((id) => ids.includes(id));
   return (
     <AnimatePresence>
       {ids.length > 0 && (
         <motion.div
           className={s.bulk}
-          initial={{ y: 30, x: "-50%", opacity: 0, scale: 0.95 }}
-          animate={{ y: 0, x: "-50%", opacity: 1, scale: 1 }}
-          exit={{ y: 20, x: "-50%", opacity: 0 }}
+          initial={{ y: 30, opacity: 0, scale: 0.97 }}
+          animate={{ y: 0, opacity: 1, scale: 1 }}
+          exit={{ y: 20, opacity: 0 }}
           transition={{ type: "spring", stiffness: 420, damping: 30 }}
         >
-          <span className={s.bulkCount}>
-            <b>{ids.length}</b> selected
-          </span>
-          <Button
-            size="sm"
-            variant="primary"
-            icon="sweep"
-            onClick={() => {
-              markRead.mutate(ids);
-              clear();
-            }}
-          >
-            Sweep
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="eye"
-            onClick={() => {
-              markUnread.mutate(ids);
-              clear();
-            }}
-          >
-            Unread
-          </Button>
-          <Menu
-            placement="top"
-            width={240}
-            items={snoozePresets().map((p) => ({
-              key: p.label,
-              label: p.label,
-              hint: p.hint,
-              icon: "clock",
-              onSelect: () => {
-                snooze.mutate({ ids, until: p.until });
-                clear();
-              },
-            }))}
-            trigger={
-              <Button size="sm" variant="ghost" icon="clock">
-                Snooze
+          <div className={s.bulkTop}>
+            <span className={s.bulkCount}>
+              <b>{ids.length}</b> selected
+            </span>
+            {!allSelected && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  useUi.getState().setChecked(Array.from(new Set([...ids, ...visibleIds])))
+                }
+              >
+                Select all {visibleIds.length}
               </Button>
-            }
-          />
-          <IconButton
-            small
-            icon="x"
-            label="Clear selection"
-            kbd="Esc"
-            onClick={clear}
-            tooltipSide="top"
-          />
+            )}
+            <span className={s.bulkSpacer} />
+            <IconButton
+              small
+              icon="x"
+              label="Clear selection"
+              kbd="Esc"
+              onClick={clear}
+              tooltipSide="top"
+            />
+          </div>
+          <div className={s.bulkActions}>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="sweep"
+              onClick={() => {
+                markRead.mutate(ids);
+                clear();
+              }}
+            >
+              Sweep
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="user"
+              busy={bulk.assignSelf.isPending}
+              disabled={busy}
+              onClick={() => bulk.assignSelf.mutate(ids, { onSuccess: clear })}
+            >
+              Assign me
+            </Button>
+            <BulkLabelPicker
+              onPick={(name) => bulk.addLabel.mutate({ ids, name }, { onSuccess: clear })}
+            />
+            <Menu
+              placement="top"
+              width={230}
+              items={[
+                {
+                  key: "done",
+                  label: "Close as completed",
+                  icon: "issueDone",
+                  onSelect: () =>
+                    bulk.close.mutate({ ids, reason: "COMPLETED" }, { onSuccess: clear }),
+                },
+                {
+                  key: "np",
+                  label: "Close as not planned",
+                  icon: "issueSkip",
+                  onSelect: () =>
+                    bulk.close.mutate({ ids, reason: "NOT_PLANNED" }, { onSuccess: clear }),
+                },
+              ]}
+              trigger={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="issueDone"
+                  busy={bulk.close.isPending}
+                  disabled={busy}
+                >
+                  Close
+                </Button>
+              }
+            />
+            <Menu
+              placement="top"
+              width={240}
+              items={snoozePresets().map((p) => ({
+                key: p.label,
+                label: p.label,
+                hint: p.hint,
+                icon: "clock",
+                onSelect: () => {
+                  snooze.mutate({ ids, until: p.until });
+                  clear();
+                },
+              }))}
+              trigger={
+                <Button size="sm" variant="ghost" icon="clock">
+                  Snooze
+                </Button>
+              }
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon="eye"
+              onClick={() => {
+                markUnread.mutate(ids);
+                clear();
+              }}
+            >
+              Unread
+            </Button>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

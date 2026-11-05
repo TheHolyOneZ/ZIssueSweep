@@ -240,7 +240,9 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
     const labels = f.labels.map((l) => l.toLowerCase());
     const excl = f.excludeLabels.map((l) => l.toLowerCase());
     const assignees = lower(f.assignees);
+    const notAssignees = lower(f.excludeAssignees);
     const authors = lower(f.authors);
+    const notAuthors = lower(f.excludeAuthors);
     const text = f.text?.trim().toLowerCase() ?? "";
     const num = /^#?(\d+)$/.exec(text)?.[1];
     const out = issues.filter((i) => {
@@ -260,6 +262,11 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       if (assignees.length && !i.assignees.some((a) => assignees.includes(a.toLowerCase())))
         return false;
       if (authors.length && !authors.includes(i.author.toLowerCase())) return false;
+      if (notAuthors.length && notAuthors.includes(i.author.toLowerCase())) return false;
+      if (notAssignees.length && i.assignees.some((a) => notAssignees.includes(a.toLowerCase())))
+        return false;
+      if (f.needsReply && !needsReply(i)) return false;
+      if (f.noComments && i.commentCount > 0) return false;
       if (f.state === "open" && i.state !== "OPEN") return false;
       if (f.state === "closed" && i.state !== "CLOSED") return false;
       if (f.unreadOnly && !["new", "comments"].includes(unreadKind(i))) return false;
@@ -981,6 +988,50 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       later(() => {
         views = views.filter((v) => v.id !== id);
       }),
+    bulkAssignSelf: (ids) =>
+      later(() => {
+        let done = 0;
+        for (const id of ids) {
+          const i = byId.get(id);
+          if (!i || i.assignees.includes(VIEWER)) continue;
+          i.assignees.push(VIEWER);
+          i.comments = null;
+          done++;
+        }
+        return { done, skipped: ids.length - done, failed: [] };
+      }, 700),
+    bulkAddLabel: (ids, name) =>
+      later(() => {
+        let done = 0;
+        for (const id of ids) {
+          const i = byId.get(id);
+          const label =
+            i &&
+            (labelSets.get(i.repoId) ?? []).find(
+              (l) => l.name.toLowerCase() === name.toLowerCase(),
+            );
+          if (!i || !label || i.labels.some((l) => l.name === label.name)) continue;
+          i.labels.push(label);
+          i.comments = null;
+          done++;
+        }
+        return { done, skipped: ids.length - done, failed: [] };
+      }, 800),
+    bulkClose: (ids, reason) =>
+      later(() => {
+        let done = 0;
+        for (const id of ids) {
+          const i = byId.get(id);
+          if (!i || i.state === "CLOSED") continue;
+          i.state = "CLOSED";
+          i.stateReason = reason;
+          i.closedAt = iso(Date.now());
+          i.seen = { updatedAt: i.updatedAt, commentCount: i.commentCount };
+          i.comments = null;
+          done++;
+        }
+        return { done, skipped: ids.length - done, failed: [] };
+      }, 800),
   };
 
   const events: BackendEvents = {
@@ -1001,11 +1052,15 @@ function emptyFilterLocal(): IssueFilter {
     labels: [],
     excludeLabels: [],
     assignees: [],
+    excludeAssignees: [],
     authors: [],
+    excludeAuthors: [],
     state: null,
     unreadOnly: false,
+    needsReply: false,
     noAssignee: false,
     noLabel: false,
+    noComments: false,
     text: null,
     sort: "updated",
     includeMuted: false,

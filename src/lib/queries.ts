@@ -173,6 +173,7 @@ function updateSummaries(
 
 export function refreshLists(client: QueryClient = queryClient) {
   client.invalidateQueries({ queryKey: ["issues"] });
+  client.invalidateQueries({ queryKey: ["chipcounts"] });
   client.invalidateQueries({ queryKey: qk.counts });
   client.invalidateQueries({ queryKey: qk.repos });
   client.invalidateQueries({ queryKey: qk.overview });
@@ -180,6 +181,7 @@ export function refreshLists(client: QueryClient = queryClient) {
 
 function refreshMeta(client: QueryClient) {
   client.invalidateQueries({ queryKey: qk.counts });
+  client.invalidateQueries({ queryKey: ["chipcounts"] });
   client.invalidateQueries({ queryKey: qk.repos });
   client.invalidateQueries({ queryKey: qk.overview });
 }
@@ -262,6 +264,45 @@ export function useReadActions() {
     onSettled: () => refreshLists(client),
   });
   return { markRead, markSeen, markUnread, markFilter, snooze, unsnooze };
+}
+
+function bulkSummary(verb: string, r: { done: number; skipped: number; failed: string[] }): string {
+  const parts = [`${verb} ${r.done}`];
+  if (r.skipped) parts.push(`${r.skipped} already done or not applicable`);
+  if (r.failed.length) parts.push(`${r.failed.length} failed`);
+  return parts.join(" · ");
+}
+
+export function useBulkActions() {
+  const client = useQueryClient();
+  const settle =
+    (title: string, verb: string) => (r: { done: number; skipped: number; failed: string[] }) => {
+      toast({
+        tone: r.failed.length ? "danger" : "success",
+        title,
+        body: r.failed.length ? `${bulkSummary(verb, r)}. ${r.failed[0]}` : bulkSummary(verb, r),
+      });
+      refreshLists(client);
+      client.invalidateQueries({ queryKey: ["detail"] });
+      client.invalidateQueries({ queryKey: qk.facets });
+    };
+  const assignSelf = useMutation({
+    mutationFn: (ids: string[]) => api.bulkAssignSelf(ids),
+    onSuccess: settle("Assigned to you", "assigned"),
+    onError: fail("Could not assign"),
+  });
+  const addLabel = useMutation({
+    mutationFn: ({ ids, name }: { ids: string[]; name: string }) => api.bulkAddLabel(ids, name),
+    onSuccess: (r, v) => settle(`Labeled “${v.name}”`, "labeled")(r),
+    onError: fail("Could not add the label"),
+  });
+  const close = useMutation({
+    mutationFn: ({ ids, reason }: { ids: string[]; reason: CloseReason }) =>
+      api.bulkClose(ids, reason),
+    onSuccess: settle("Closed", "closed"),
+    onError: fail("Could not close"),
+  });
+  return { assignSelf, addLabel, close };
 }
 
 function toggleGroup(

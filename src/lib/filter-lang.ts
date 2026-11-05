@@ -16,10 +16,14 @@ export const QUERY_KEYS: { key: QueryKey; hint: string; values?: string[] }[] = 
   { key: "repo", hint: "owner/name or name" },
   { key: "owner", hint: "user or organization" },
   { key: "label", hint: "label name, prefix with - to exclude" },
-  { key: "assignee", hint: "login or @me" },
-  { key: "author", hint: "login or @me" },
-  { key: "is", hint: "state or unread", values: ["open", "closed", "unread"] },
-  { key: "no", hint: "missing field", values: ["assignee", "label"] },
+  { key: "assignee", hint: "login or @me, prefix with - to exclude" },
+  { key: "author", hint: "login or @me, prefix with - to exclude" },
+  {
+    key: "is",
+    hint: "state, unread or needs-reply",
+    values: ["open", "closed", "unread", "needs-reply"],
+  },
+  { key: "no", hint: "missing field", values: ["assignee", "label", "comment"] },
   {
     key: "sort",
     hint: "ordering",
@@ -70,7 +74,15 @@ export function parseQuery(input: string): {
   const filter: Partial<IssueFilter> = {};
   const text: string[] = [];
   const push = (
-    field: "repos" | "owners" | "labels" | "excludeLabels" | "assignees" | "authors",
+    field:
+      | "repos"
+      | "owners"
+      | "labels"
+      | "excludeLabels"
+      | "assignees"
+      | "excludeAssignees"
+      | "authors"
+      | "excludeAuthors",
     values: string[],
   ) => {
     filter[field] = [...(filter[field] ?? []), ...values];
@@ -93,21 +105,23 @@ export function parseQuery(input: string): {
         push(token.negated ? "excludeLabels" : "labels", values);
         break;
       case "assignee":
-        push("assignees", values);
+        push(token.negated ? "excludeAssignees" : "assignees", values);
         break;
       case "author":
-        push("authors", values);
+        push(token.negated ? "excludeAuthors" : "authors", values);
         break;
       case "is":
         for (const v of values.map((x) => x.toLowerCase())) {
           if (v === "open" || v === "closed") filter.state = v;
           if (v === "unread") filter.unreadOnly = true;
+          if (v === "needs-reply") filter.needsReply = true;
         }
         break;
       case "no":
         for (const v of values.map((x) => x.toLowerCase())) {
           if (v === "assignee") filter.noAssignee = true;
           if (v === "label") filter.noLabel = true;
+          if (v === "comment" || v === "comments") filter.noComments = true;
         }
         break;
       case "sort": {
@@ -130,11 +144,15 @@ export function emptyFilter(): IssueFilter {
     labels: [],
     excludeLabels: [],
     assignees: [],
+    excludeAssignees: [],
     authors: [],
+    excludeAuthors: [],
     state: null,
     unreadOnly: false,
+    needsReply: false,
     noAssignee: false,
     noLabel: false,
+    noComments: false,
     text: null,
     sort: "updated",
     includeMuted: false,
@@ -152,7 +170,9 @@ export function buildFilter(base: Partial<IssueFilter>, query: string): IssueFil
     labels: [...merged.labels, ...(parsed.labels ?? [])],
     excludeLabels: [...merged.excludeLabels, ...(parsed.excludeLabels ?? [])],
     assignees: [...merged.assignees, ...(parsed.assignees ?? [])],
+    excludeAssignees: [...merged.excludeAssignees, ...(parsed.excludeAssignees ?? [])],
     authors: [...merged.authors, ...(parsed.authors ?? [])],
+    excludeAuthors: [...merged.excludeAuthors, ...(parsed.excludeAuthors ?? [])],
   };
 }
 
@@ -218,4 +238,22 @@ export function activeFragment(
     };
   }
   return { key: null, partial: `${neg}${partial ?? ""}`, start, negated: false };
+}
+
+export function toggleToken(query: string, key: QueryKey, value: string, negated = false): string {
+  const match = tokenize(query).find(
+    (t) => t.key === key && t.negated === negated && t.value.toLowerCase() === value.toLowerCase(),
+  );
+  if (match) return withoutToken(query, match);
+  const opposite = tokenize(query).find(
+    (t) => t.key === key && t.negated !== negated && t.value.toLowerCase() === value.toLowerCase(),
+  );
+  const base = opposite ? withoutToken(query, opposite) : query;
+  return withToken(base, key, value, negated);
+}
+
+export function tokenActive(query: string, key: QueryKey, value: string, negated = false): boolean {
+  return tokenize(query).some(
+    (t) => t.key === key && t.negated === negated && t.value.toLowerCase() === value.toLowerCase(),
+  );
 }

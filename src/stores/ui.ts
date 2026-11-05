@@ -26,6 +26,7 @@ interface UiState {
   newIssueOpen: boolean;
   sidebarCollapsed: boolean;
   groupBy: GroupBy;
+  filtersOpen: boolean;
   editor: EditorKind;
   editorNonce: number;
   composerNonce: number;
@@ -45,6 +46,7 @@ interface UiState {
   setNewIssueOpen: (open: boolean) => void;
   toggleSidebar: () => void;
   setGroupBy: (groupBy: GroupBy) => void;
+  toggleFilters: () => void;
   openEditor: (editor: EditorKind) => void;
   focusComposer: () => void;
   focusFilter: () => void;
@@ -68,6 +70,7 @@ export const useUi = create<UiState>()(
       newIssueOpen: false,
       sidebarCollapsed: false,
       groupBy: "none",
+      filtersOpen: true,
       editor: null,
       editorNonce: 0,
       composerNonce: 0,
@@ -96,6 +99,7 @@ export const useUi = create<UiState>()(
       setNewIssueOpen: (newIssueOpen) => set({ newIssueOpen }),
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
       setGroupBy: (groupBy) => set({ groupBy }),
+      toggleFilters: () => set((s) => ({ filtersOpen: !s.filtersOpen })),
       openEditor: (editor) => set((s) => ({ editor, editorNonce: s.editorNonce + 1 })),
       focusComposer: () => set((s) => ({ composerNonce: s.composerNonce + 1 })),
       focusFilter: () => set((s) => ({ filterNonce: s.filterNonce + 1, section: "inbox" })),
@@ -116,6 +120,7 @@ export const useUi = create<UiState>()(
         lens: s.lens,
         sidebarCollapsed: s.sidebarCollapsed,
         groupBy: s.groupBy,
+        filtersOpen: s.filtersOpen,
         section: s.section === "settings" ? "inbox" : s.section,
       }),
     },
