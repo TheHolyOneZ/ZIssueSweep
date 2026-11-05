@@ -1,0 +1,89 @@
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 34px 40px 60px;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-bottom: 26px;
+}
+
+.kicker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+  margin-bottom: 8px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-4xl);
+  font-weight: 720;
+  letter-spacing: -0.028em;
+  line-height: 1;
+  font-variation-settings: "opsz" 96;
+}
+
+.lede {
+  margin: 10px 0 0;
+  color: var(--text-2);
+  font-size: var(--fs-md);
+  max-width: 560px;
+}
+
+.headActions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.card {
+  position: relative;
+  border-radius: var(--r-lg);
+  background: color-mix(in oklab, var(--bg-2) 88%, transparent);
+  box-shadow:
+    0 0 0 1px var(--line) inset,
+    var(--shadow-1);
+  overflow: hidden;
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 18px 6px;
+}
+
+.cardTitle {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.cardSub {
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.cardBody {
+  padding: 10px 18px 18px;
+}
+
+.grid {
+  display: grid;
+  gap: 14px;
+}
+
+.muted {
+  color: var(--text-3);
+}

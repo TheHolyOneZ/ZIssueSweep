@@ -22,6 +22,7 @@ export default defineConfig({
   envPrefix: ["VITE_", "TAURI_ENV_"],
   build: {
     target: "es2022",
+    chunkSizeWarningLimit: 1600,
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
   },
   test: {

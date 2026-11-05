@@ -1,0 +1,285 @@
+.panel {
+  position: relative;
+  flex: 1.35;
+  min-width: 460px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: color-mix(in oklab, var(--bg-1) 82%, transparent);
+}
+
+.scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  padding: 14px 22px 12px;
+  background: linear-gradient(var(--bg-1) 75%, color-mix(in oklab, var(--bg-1) 0%, transparent));
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 26px;
+  padding: 0 10px 0 8px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-1);
+  background: color-mix(in oklab, var(--hue) 10%, var(--bg-2));
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--hue) 30%, var(--line)) inset;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.crumb:hover {
+  color: var(--text-0);
+}
+
+.crumb b {
+  color: var(--text-0);
+  font-weight: 650;
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.headActions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.titleWrap {
+  margin-top: 14px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 720;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--text-0);
+  font-variation-settings: "opsz" 36;
+  user-select: text;
+}
+
+.titleInput {
+  width: 100%;
+  padding: 4px 8px;
+  margin: -4px -8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--bg-2);
+  box-shadow: 0 0 0 1px var(--accent-line) inset;
+  font-family: var(--font-display);
+  font-size: 25px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+  color: var(--text-0);
+  outline: none;
+}
+
+.byline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.byline b {
+  color: var(--text-0);
+  font-weight: 600;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 4px 22px 6px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  background: var(--bg-2);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.factKey {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.factVal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.addChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px 0 7px;
+  border-radius: 7px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-3);
+  box-shadow: 0 0 0 1px var(--line-2) inset;
+  border: 1px dashed transparent;
+  transition:
+    color var(--dur-1),
+    background var(--dur-1);
+}
+
+.addChip:hover {
+  color: var(--text-0);
+  background: var(--bg-3);
+}
+
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px 0 3px;
+  border-radius: var(--r-pill);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  background: var(--bg-3);
+  box-shadow: 0 0 0 1px var(--line) inset;
+}
+
+.actionsRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 22px 4px;
+}
+
+.body {
+  padding: 8px 0 18px;
+}
+
+.loadingBody {
+  padding: 18px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 40px;
+}
+
+.emptyInner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  text-align: center;
+  color: var(--text-3);
+  max-width: 320px;
+}
+
+.emptyArt {
+  position: relative;
+  width: 140px;
+  height: 110px;
+}
+
+.emptyCard {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--bg-2);
+  box-shadow: 0 0 0 1px var(--line-2) inset;
+}
+
+.emptyCard::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.emptyTitle {
+  font-family: var(--font-display);
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-1);
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+  font-size: var(--fs-xs);
+}
+
+.keys span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.locked {
+  margin: 0 22px 16px;
+  padding: 12px 14px;
+  border-radius: var(--r-md);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  background: var(--bg-2);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.stale {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}

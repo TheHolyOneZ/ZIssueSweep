@@ -434,7 +434,14 @@ impl Engine {
         add_ids: &[String],
         remove_logins: &[String],
     ) -> Result<IssueDetail> {
-        self.gh.add_assignees(issue_id, add_ids).await?;
+        let mut resolved = Vec::with_capacity(add_ids.len());
+        for id in add_ids {
+            match id.strip_prefix("login:") {
+                Some(login) => resolved.push(self.gh.user_id(login).await?),
+                None => resolved.push(id.clone()),
+            }
+        }
+        self.gh.add_assignees(issue_id, &resolved).await?;
         let mut remove_ids = Vec::with_capacity(remove_logins.len());
         for login in remove_logins {
             remove_ids.push(self.gh.user_id(login).await?);

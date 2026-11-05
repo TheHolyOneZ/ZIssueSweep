@@ -1,0 +1,89 @@
+.bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: var(--mesh-opacity);
+}
+
+.blob {
+  position: absolute;
+  border-radius: 50%;
+  will-change: transform;
+}
+
+.b1 {
+  width: 70vmax;
+  height: 70vmax;
+  left: -22vmax;
+  top: -30vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--accent) 11%, transparent),
+    transparent 70%
+  );
+  animation: drift1 38s var(--ease-in-out) infinite alternate;
+}
+
+.b2 {
+  width: 60vmax;
+  height: 60vmax;
+  right: -24vmax;
+  bottom: -30vmax;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--info) 8%, transparent),
+    transparent 70%
+  );
+  animation: drift2 46s var(--ease-in-out) infinite alternate;
+}
+
+.b3 {
+  width: 40vmax;
+  height: 40vmax;
+  left: 38%;
+  top: 30%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--done) 6%, transparent),
+    transparent 70%
+  );
+  animation: drift3 54s var(--ease-in-out) infinite alternate;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 10%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse 80% 60% at 50% 0%, #000 10%, transparent 75%);
+  opacity: 0.6;
+}
+
+.grain {
+  position: absolute;
+  inset: -50%;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+
+@keyframes drift1 {
+  to {
+    transform: translate3d(14vmax, 10vmax, 0) scale(1.08);
+  }
+}
+
+@keyframes drift2 {
+  to {
+    transform: translate3d(-12vmax, -8vmax, 0) scale(1.12);
+  }
+}
+
+@keyframes drift3 {
+  to {
+    transform: translate3d(-18vmax, 6vmax, 0) scale(0.9);
+  }
+}

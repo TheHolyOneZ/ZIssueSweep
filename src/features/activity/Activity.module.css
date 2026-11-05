@@ -1,0 +1,126 @@
+.feed {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.day h3 {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.day h3::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, var(--line-2), transparent);
+}
+
+.list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  text-align: left;
+  transition: background var(--dur-1);
+}
+
+.entry:hover {
+  background: var(--bg-hover);
+}
+
+.glyph {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.glyph[data-kind="newIssue"] {
+  color: var(--open);
+  background: var(--open-soft);
+}
+
+.glyph[data-kind="newComment"] {
+  color: var(--accent-text);
+  background: var(--accent-softer);
+}
+
+.glyph[data-kind="closed"] {
+  color: var(--done);
+  background: var(--done-soft);
+}
+
+.glyph[data-kind="reopened"] {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.main {
+  flex: 1;
+  min-width: 0;
+}
+
+.what {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+
+.what b {
+  color: var(--text-0);
+  font-weight: 600;
+}
+
+.title {
+  margin-top: 2px;
+  font-weight: 600;
+  color: var(--text-0);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.mention {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--accent-ink);
+  background: var(--accent);
+}
