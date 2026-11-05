@@ -23,8 +23,12 @@
   box-shadow: 0 0 0 1px var(--line-3) inset;
 }
 
-.repoPick span {
+.repoLabel {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .placeholder {

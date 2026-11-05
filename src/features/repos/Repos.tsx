@@ -5,7 +5,7 @@ import { api, errorMessage, openExternal } from "@/lib/api";
 import { qk, refreshLists, useRepoFlags, useRepos } from "@/lib/queries";
 import { ago } from "@/lib/time";
 import { toast, useUi } from "@/stores/ui";
-import { RepoDot, RollingNumber, Skeleton } from "@/ui/Bits";
+import { RepoDot, Skeleton } from "@/ui/Bits";
 import { Button, IconButton } from "@/ui/Button";
 import { Segmented, Switch, TextField } from "@/ui/Controls";
 import { Icon } from "@/ui/icons";
@@ -137,9 +137,7 @@ export function ReposPage() {
       <div className={p.head}>
         <div>
           <div className={p.kicker}>Repositories</div>
-          <h1 className={p.title}>
-            <RollingNumber value={swept} /> repos on the radar.
-          </h1>
+          <h1 className={p.title}>{swept} repos on the radar.</h1>
           <p className={p.lede}>
             Everything you own, maintain or contribute to is discovered automatically. Pin the
             important ones, mute the noisy ones, and switch off anything you never want swept.

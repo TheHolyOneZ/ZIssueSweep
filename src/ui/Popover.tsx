@@ -372,7 +372,7 @@ export function ContextMenu({
             >
               <motion.div
                 className={s.panel}
-                style={{ width: 236, transformOrigin: "top left" }}
+                style={{ width: 290, transformOrigin: "top left" }}
                 {...panelMotion}
               >
                 <MenuList

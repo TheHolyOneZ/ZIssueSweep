@@ -120,7 +120,7 @@ export function NewIssueDialog() {
           trigger={
             <button type="button" className={s.repoPick}>
               {repo ? <RepoDot fullName={repo.fullName} /> : <Icon name="stack" size={15} />}
-              <span className={repo ? "" : s.placeholder}>
+              <span className={`${s.repoLabel} ${repo ? "" : s.placeholder}`}>
                 {repo?.fullName ?? "Choose a repository"}
               </span>
               <Icon name="chevronDown" size={14} />

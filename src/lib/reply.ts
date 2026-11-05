@@ -22,8 +22,9 @@ export interface ReplyTarget {
 export function buildReplyPrefix(target: ReplyTarget, maxQuote = 600): string {
   const cleaned = stripReplyMarker(target.quote)
     .split("\n")
-    .filter((line) => !/^>\s?>/.test(line))
+    .filter((line) => !/^\s*>/.test(line))
     .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
   const clipped = cleaned.length > maxQuote ? `${cleaned.slice(0, maxQuote).trimEnd()}…` : cleaned;
   const parts: string[] = [];

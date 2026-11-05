@@ -97,6 +97,7 @@ export const IssueCard = memo(function IssueCard({
         data-focused={focused}
         data-selected={selected}
         data-checked={checked}
+        data-dragging={dragging}
         style={{ x, "--hue": hue } as unknown as CSSProperties}
         drag="x"
         dragDirectionLock

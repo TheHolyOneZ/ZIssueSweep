@@ -77,11 +77,18 @@
 
 .hint {
   flex: 1;
+  min-width: 0;
   font-size: var(--fs-xs);
   color: var(--text-3);
   display: flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+}
+
+.hint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .suggest {

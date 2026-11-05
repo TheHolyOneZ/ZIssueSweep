@@ -434,7 +434,7 @@ export function Composer({
       <div className={s.foot}>
         <span className={s.hint}>
           <Icon name="globe" size={13} />
-          Posts to <span className="mono">{repoFullName}</span> as you
+          <span className="mono">{repoFullName}</span>
         </span>
         {!closed && (
           <Button

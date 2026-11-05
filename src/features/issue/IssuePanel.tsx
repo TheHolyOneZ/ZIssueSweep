@@ -206,7 +206,7 @@ export function IssuePanel({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    if (!editorNonce) return;
+    if (!editorNonce || !editor) return;
     if (editor === "labels") setLabelsOpen(true);
     if (editor === "assignees") setAssigneesOpen(true);
     if (editor === "close" && detail) {

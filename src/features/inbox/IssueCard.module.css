@@ -65,6 +65,14 @@
     var(--shadow-2);
 }
 
+.card[data-dragging="true"] {
+  background: var(--bg-2);
+  box-shadow:
+    0 0 0 1px var(--line-2) inset,
+    var(--shadow-3);
+  cursor: grabbing;
+}
+
 .card[data-checked="true"] {
   background: var(--accent-softer);
   box-shadow: 0 0 0 1px var(--accent-line) inset;

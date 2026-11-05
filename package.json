@@ -7,7 +7,6 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:mock": "VITE_MOCK=1 vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
@@ -15,7 +14,7 @@
     "format": "biome check --write .",
     "test": "vitest run",
     "tauri": "tauri",
-    "bindings": "cargo test -p zis-core export_bindings"
+    "bindings": "cargo test -p zis-core export_bindings && node scripts/strip-bindings.mjs"
   },
   "dependencies": {
     "@floating-ui/react": "0.27.20",
