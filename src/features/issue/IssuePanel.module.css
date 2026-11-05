@@ -55,6 +55,11 @@
   font-weight: 650;
 }
 
+.crumbText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .num {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -166,6 +171,7 @@
 .addChip:hover {
   color: var(--text-0);
   background: var(--bg-3);
+  box-shadow: 0 0 0 1px var(--line-3) inset;
 }
 
 .person {
@@ -216,31 +222,15 @@
   max-width: 320px;
 }
 
-.emptyArt {
-  position: relative;
-  width: 140px;
-  height: 110px;
-}
-
-.emptyCard {
-  position: absolute;
-  left: 20px;
-  right: 20px;
-  height: 30px;
-  border-radius: 9px;
+.emptyIcon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 18px;
+  color: var(--text-2);
   background: var(--bg-2);
   box-shadow: 0 0 0 1px var(--line-2) inset;
-}
-
-.emptyCard::before {
-  content: "";
-  position: absolute;
-  left: 8px;
-  top: 8px;
-  bottom: 8px;
-  width: 3px;
-  border-radius: 3px;
-  background: var(--accent);
 }
 
 .emptyTitle {

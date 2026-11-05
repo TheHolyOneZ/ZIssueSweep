@@ -502,35 +502,91 @@ export function useRepoFlags() {
 }
 
 export function useSweepNow() {
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: (full: boolean) => api.sweepNow(full),
-    onError: (error) => {
-      const message = errorMessage(error);
-      if (!message.includes("already running"))
-        toast({ tone: "danger", title: "Sweep failed", body: message });
-    },
+    onError: (error) => toast({ tone: "danger", title: "Sweep failed", body: errorMessage(error) }),
   });
+  const mutate = (full: boolean) => {
+    const sweep = useSweep.getState();
+    if (sweep.running) {
+      toast({
+        tone: "neutral",
+        title: "Already sweeping",
+        body: sweep.total
+          ? `${sweep.done} of ${sweep.total} repositories done. New issues appear as they arrive.`
+          : "Finding your repositories…",
+      });
+      return;
+    }
+    useSweep.getState().set({
+      running: true,
+      full,
+      done: 0,
+      total: 0,
+      phase: "discover",
+      current: null,
+      startedAt: Date.now(),
+    });
+    mutation.mutate(full);
+  };
+  return { ...mutation, mutate };
 }
 
 export function useSweepEvents() {
   const client = useQueryClient();
   useEffect(() => {
     const set = useSweep.getState().set;
+    let lastRefresh = 0;
+    api
+      .sweepStatus()
+      .then((st) => {
+        if (st.running && !useSweep.getState().running)
+          set({ running: true, phase: "sweep", startedAt: Date.now() });
+      })
+      .catch(() => {});
     const offs = [
       events.onStarted((full) =>
-        set({ running: true, full, done: 0, total: 0, phase: "discover", current: null }),
+        set({
+          running: true,
+          full,
+          done: 0,
+          total: 0,
+          phase: "discover",
+          current: null,
+          startedAt: Date.now(),
+        }),
       ),
-      events.onProgress((p) =>
+      events.onProgress((p) => {
         set({
           running: p.phase !== "finish",
           phase: p.phase,
           done: p.done,
           total: p.total,
           current: p.current,
-        }),
-      ),
+          startedAt: useSweep.getState().startedAt ?? Date.now(),
+        });
+        const now = Date.now();
+        if (p.phase === "sweep" && p.done > 0 && now - lastRefresh > 2500) {
+          lastRefresh = now;
+          refreshLists(client);
+        }
+      }),
       events.onDone((report) => {
-        set({ running: false, phase: "idle", wave: useSweep.getState().wave + 1 });
+        set({
+          running: false,
+          phase: "idle",
+          startedAt: null,
+          wave: useSweep.getState().wave + 1,
+          outcome: {
+            at: Date.now(),
+            ok: true,
+            newIssues: report.newIssues,
+            newComments: report.newComments,
+            repos: report.reposSwept,
+            errors: report.errors.length,
+            message: report.errors[0] ?? null,
+          },
+        });
         client.setQueryData(
           qk.status,
           (s: Awaited<ReturnType<typeof api.sweepStatus>> | undefined) =>
@@ -548,25 +604,22 @@ export function useSweepEvents() {
         client.invalidateQueries({ queryKey: qk.activity });
         client.invalidateQueries({ queryKey: qk.facets });
         client.invalidateQueries({ queryKey: qk.status });
-        const fresh = report.newIssues + report.newComments;
-        if (fresh > 0) {
-          const parts = [];
-          if (report.newIssues)
-            parts.push(`${report.newIssues} new issue${report.newIssues === 1 ? "" : "s"}`);
-          if (report.newComments)
-            parts.push(`${report.newComments} new comment${report.newComments === 1 ? "" : "s"}`);
-          toast({ tone: "accent", title: "Sweep found new activity", body: parts.join(" · ") });
-        }
-        if (report.errors.length) {
-          toast({
-            tone: "danger",
-            title: `${report.errors.length} repo${report.errors.length === 1 ? "" : "s"} could not be swept`,
-            body: report.errors[0],
-          });
-        }
       }),
       events.onError((e) => {
-        set({ running: false, phase: "idle" });
+        set({
+          running: false,
+          phase: "idle",
+          startedAt: null,
+          outcome: {
+            at: Date.now(),
+            ok: false,
+            newIssues: 0,
+            newComments: 0,
+            repos: 0,
+            errors: 1,
+            message: e.message,
+          },
+        });
         client.invalidateQueries({ queryKey: qk.status });
         toast({
           tone: "danger",

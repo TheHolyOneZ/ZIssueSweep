@@ -26,17 +26,17 @@ function ToastCard({ toast }: { toast: Toast }) {
       layout
       className={s.toast}
       data-tone={toast.tone}
-      initial={{ opacity: 0, x: 40, scale: 0.94 }}
+      initial={{ opacity: 0, x: -40, scale: 0.94 }}
       animate={{ opacity: 1, x: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 60, scale: 0.96, transition: { duration: 0.18 } }}
+      exit={{ opacity: 0, x: -60, scale: 0.96, transition: { duration: 0.18 } }}
       transition={{ type: "spring", stiffness: 420, damping: 32 }}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       drag="x"
       dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={{ left: 0, right: 0.6 }}
+      dragElastic={{ left: 0.6, right: 0 }}
       onDragEnd={(_, info) => {
-        if (info.offset.x > 90) dismiss(toast.id);
+        if (info.offset.x < -90) dismiss(toast.id);
       }}
     >
       <span className={s.glyph}>

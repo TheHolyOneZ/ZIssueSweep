@@ -5,7 +5,7 @@ import type { Label } from "@/bindings/Label";
 import { api, errorMessage } from "@/lib/api";
 import { refreshLists, useRepos } from "@/lib/queries";
 import { toast, useUi } from "@/stores/ui";
-import { Avatar, Kbd, LabelChip, RepoDot } from "@/ui/Bits";
+import { Avatar, LabelChip, RepoDot } from "@/ui/Bits";
 import { Button } from "@/ui/Button";
 import { controlStyles, TextField } from "@/ui/Controls";
 import { Dialog } from "@/ui/Dialog";
@@ -98,8 +98,9 @@ export function NewIssueDialog() {
             busy={busy}
             disabled={!repoId || !title.trim()}
             onClick={submit}
+            kbd="Ctrl+↵"
           >
-            Create issue <Kbd>Ctrl+↵</Kbd>
+            Create issue
           </Button>
         </>
       }

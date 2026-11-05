@@ -69,7 +69,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       {icon && <Icon name={icon} size={iconSize} />}
       {children}
       {trailing && <Icon name={trailing} size={iconSize - 2} style={{ opacity: 0.7 }} />}
-      {kbd && <Kbd className={s.kbd}>{kbd}</Kbd>}
+      {kbd && (
+        <Kbd className={s.kbd} size={size === "lg" ? undefined : "sm"}>
+          {kbd}
+        </Kbd>
+      )}
       {busy && (
         <span
           className={s.spinner}

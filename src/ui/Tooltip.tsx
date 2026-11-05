@@ -69,7 +69,7 @@ export function Tooltip({
                 transition={{ type: "spring", stiffness: 600, damping: 34 }}
               >
                 {label}
-                {kbd && <Kbd>{kbd}</Kbd>}
+                {kbd && <Kbd size="sm">{kbd}</Kbd>}
               </motion.div>
             </div>
           )}

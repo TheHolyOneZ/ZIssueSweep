@@ -7,12 +7,12 @@ const P: Record<string, string> = {
     "M10 10 15.6 4.4M10 16.5a6.5 6.5 0 1 1 6.5-6.5M10 13.2a3.2 3.2 0 1 1 3.2-3.2M16.5 10A6.5 6.5 0 0 1 10 16.5",
   pulse: "M2.5 10.5h3.2l2-5 3.6 9 2-4.4h4.2",
   stack: "m10 3 7 3.6-7 3.6-7-3.6L10 3ZM3 10.2l7 3.6 7-3.6M3 13.8l7 3.6 7-3.6",
-  gear: "M10 12.6a2.6 2.6 0 1 0 0-5.2 2.6 2.6 0 0 0 0 5.2ZM16.1 12.1l.9 1.6-1.6 2.7-1.8-.1a6 6 0 0 1-1.6.9L11.2 19H8.8L8 17.2a6 6 0 0 1-1.6-.9l-1.8.1L3 13.7l.9-1.6a6 6 0 0 1 0-1.9L3 8.6 4.6 5.9l1.8.1A6 6 0 0 1 8 5.1L8.8 3.3h2.4l.8 1.8a6 6 0 0 1 1.6.9l1.8-.1 1.6 2.7-.9 1.6a6 6 0 0 1 0 1.9Z",
+  gear: "M10.74 4.35L11.84 2.63L13.91 3.49L13.47 5.48L14.52 6.53L16.51 6.09L17.37 8.16L15.65 9.26L15.65 10.74L17.37 11.84L16.51 13.91L14.52 13.47L13.47 14.52L13.91 16.51L11.84 17.37L10.74 15.65L9.26 15.65L8.16 17.37L6.09 16.51L6.53 14.52L5.48 13.47L3.49 13.91L2.63 11.84L4.35 10.74L4.35 9.26L2.63 8.16L3.49 6.09L5.48 6.53L6.53 5.48L6.09 3.49L8.16 2.63L9.26 4.35ZM12.6 10a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z",
   plus: "M10 4.5v11M4.5 10h11",
   minus: "M4.5 10h11",
   search: "M9 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12Zm4.3-1.7L17 17",
   sweep:
-    "M3 16.5c3.5-1 6.8-4.3 8-8M3 16.5c1-3.6 4.4-7 8-8M11 8.5l4.8-4.8M3 16.5l1.2-3.4M3 16.5l3.4-1.2",
+    "M17 3 11.6 8.4M9.4 6.9l3.7 3.7M10.2 7.7C7.6 8.3 5.3 10.4 3.7 14.2l2.1 2.1c3.8-1.6 5.9-3.9 6.5-6.5M5.4 12.2l2.4 2.4M7.4 10.2l2.4 2.4",
   check: "m4.5 10.5 3.6 3.6 7.4-8",
   checks: "m2.5 10.5 3.4 3.4 6.4-7M8.8 13.6l.4.3 6.4-7",
   x: "m5.5 5.5 9 9m0-9-9 9",
@@ -121,6 +121,22 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, "name" | "strok
 
 const FILLED = new Set(["issueOpen"]);
 
+const DOTS: Record<string, [number, number][]> = {
+  more: [
+    [4.5, 10],
+    [10, 10],
+    [15.5, 10],
+  ],
+  drag: [
+    [7.5, 5],
+    [12.5, 5],
+    [7.5, 10],
+    [12.5, 10],
+    [7.5, 15],
+    [12.5, 15],
+  ],
+};
+
 export function Icon({ name, size = 18, stroke = 1.6, style, ...rest }: IconProps) {
   const d = P[name] ?? P.info;
   return (
@@ -137,7 +153,13 @@ export function Icon({ name, size = 18, stroke = 1.6, style, ...rest }: IconProp
       style={{ flex: "none", ...style }}
       {...rest}
     >
-      <path d={d} />
+      {DOTS[name] ? (
+        DOTS[name].map(([cx, cy]) => (
+          <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.35" fill="currentColor" stroke="none" />
+        ))
+      ) : (
+        <path d={d} />
+      )}
       {FILLED.has(name) && <circle cx="10" cy="10" r="1.6" fill="currentColor" stroke="none" />}
     </svg>
   );

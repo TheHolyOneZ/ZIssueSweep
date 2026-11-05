@@ -23,6 +23,7 @@ import { EmptyState, SweptClean } from "./Empty";
 import { FilterBar } from "./FilterBar";
 import { type CardHandlers, GroupHeader, IssueCard } from "./IssueCard";
 import s from "./Stream.module.css";
+import { SweepingState, SweepStatus } from "./SweepStatus";
 
 type Row =
   | { kind: "group"; key: string; label: string; count: number; color?: string | null }
@@ -73,32 +74,6 @@ function groupRows(items: IssueSummary[], groupBy: GroupBy): Row[] {
   return rows;
 }
 
-function SweepBeam() {
-  const running = useSweep((st) => st.running);
-  return (
-    <AnimatePresence>
-      {running && (
-        <motion.div
-          key="beam"
-          className={s.beam}
-          initial={{ y: -120, opacity: 0 }}
-          animate={{ y: ["-10%", "720%"], opacity: [0, 1, 1, 0] }}
-          exit={{ opacity: 0 }}
-          transition={{
-            duration: 2.2,
-            ease: [0.65, 0, 0.35, 1],
-            repeat: Number.POSITIVE_INFINITY,
-            repeatDelay: 0.25,
-          }}
-        >
-          <div className={s.beamTrail} />
-          <div className={s.beamLine} />
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
 export function useCurrentFilter(): IssueFilter {
   const lens = useUi((st) => st.lens);
   const query = useUi((st) => st.query);
@@ -121,6 +96,7 @@ export function Stream({ split }: { split: boolean }) {
   const flags = useRepoFlags();
   const { data: repos } = useRepos();
   const sweepNow = useSweepNow();
+  const sweepRunning = useSweep((st) => st.running);
   const [menu, setMenu] = useState<{ issue: IssueSummary; point: { x: number; y: number } } | null>(
     null,
   );
@@ -191,7 +167,7 @@ export function Stream({ split }: { split: boolean }) {
     () => ({
       onOpen: (issue) => {
         const idx = issueRows.findIndex((r) => r.issue.id === issue.id);
-        useUi.setState({ selectedId: issue.id, focusIndex: idx >= 0 ? idx : 0 });
+        useUi.setState({ selectedId: issue.id, focusIndex: Math.max(idx, 0) });
       },
       onToggleCheck: (issue) => useUi.getState().toggleChecked(issue.id),
       onSweep: (issue) => markRead.mutate([issue.id]),
@@ -363,9 +339,9 @@ export function Stream({ split }: { split: boolean }) {
         </div>
         <div className={s.sub}>{subtitle}</div>
         <FilterBar />
+        <SweepStatus />
       </div>
       <div className={s.listWrap}>
-        <SweepBeam />
         {loading ? (
           <div className={s.loading}>
             {Array.from({ length: 7 }, (_, i) => (
@@ -377,7 +353,9 @@ export function Stream({ split }: { split: boolean }) {
             ))}
           </div>
         ) : rows.length === 0 ? (
-          lens === "inbox" && !query.trim() ? (
+          sweepRunning ? (
+            <SweepingState />
+          ) : lens === "inbox" && !query.trim() ? (
             <SweptClean>
               <Button
                 variant="secondary"

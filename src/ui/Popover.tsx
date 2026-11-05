@@ -215,7 +215,7 @@ function MenuList({
             )}
             <span className={s.itemLabel}>{item.label}</span>
             {item.hint && <span className={s.itemHint}>{item.hint}</span>}
-            {item.kbd && <Kbd>{item.kbd}</Kbd>}
+            {item.kbd && <Kbd size="sm">{item.kbd}</Kbd>}
             {item.checked && <Icon name="check" size={15} className={s.check} stroke={2} />}
           </button>
         );

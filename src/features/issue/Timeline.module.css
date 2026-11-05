@@ -3,14 +3,23 @@
   padding: 6px 22px 10px;
 }
 
-.timeline::before {
+.item:not(:last-child)::before,
+.event:not(:last-child)::before {
   content: "";
   position: absolute;
-  left: 39px;
-  top: 0;
-  bottom: 0;
+  left: 17.5px;
   width: 1px;
-  background: linear-gradient(var(--line-2), var(--line) 80%, transparent);
+  background: var(--line-2);
+}
+
+.item:not(:last-child)::before {
+  top: 40px;
+  bottom: -10px;
+}
+
+.event:not(:last-child)::before {
+  top: 25px;
+  bottom: -8px;
 }
 
 .item {

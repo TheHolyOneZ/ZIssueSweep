@@ -349,14 +349,16 @@ export function Onboarding() {
               {error && <div className={s.error}>{error}</div>}
               <div className={s.actions}>
                 <Button
-                  variant="primary"
+                  variant={report ? "primary" : "secondary"}
                   size="lg"
                   trailing="arrowRight"
-                  disabled={!report && !error}
                   onClick={() => client.invalidateQueries({ queryKey: qk.auth })}
                 >
-                  Open my inbox
+                  {report || error ? "Open my inbox" : "Open inbox now"}
                 </Button>
+                {!report && !error && (
+                  <span className={s.hint}>The sweep keeps running in the background.</span>
+                )}
               </div>
             </motion.div>
           )}

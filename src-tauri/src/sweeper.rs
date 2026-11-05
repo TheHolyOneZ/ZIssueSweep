@@ -26,11 +26,13 @@ struct SweepFailure {
 pub fn spawn_scheduler(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_millis(1500)).await;
+        let mut sweep_due = true;
         loop {
             let state = app.state::<AppState>();
-            if state.has_engine() {
+            if sweep_due && state.has_engine() {
                 let _ = run(&app, false).await;
             }
+            sweep_due = true;
             let minutes = state.store.settings().map(|s| s.sweep_interval_min).unwrap_or(5).clamp(1, 240);
             let next = chrono::Utc::now() + chrono::Duration::minutes(i64::from(minutes));
             let next_iso = next.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
@@ -40,7 +42,8 @@ pub fn spawn_scheduler(app: AppHandle) {
                 app.emit("sweep://scheduled", Scheduled { next_at: state.has_engine().then_some(next_iso) });
             tokio::select! {
                 _ = tokio::time::sleep(Duration::from_secs(u64::from(minutes) * 60)) => {}
-                _ = state.reschedule.notified() => {}
+                _ = state.kick.notified() => {}
+                _ = state.reschedule.notified() => { sweep_due = false; }
             }
         }
     });
@@ -48,14 +51,27 @@ pub fn spawn_scheduler(app: AppHandle) {
 
 pub async fn run(app: &AppHandle, full: bool) -> Result<SweepReport> {
     let state = app.state::<AppState>();
+    let finished = state.sweep_done.notified();
+    tokio::pin!(finished);
+    finished.as_mut().enable();
     if state.sweeping.swap(true, Ordering::SeqCst) {
-        return Err(Error::Other("A sweep is already running".into()));
+        finished.await;
+        if let Some(message) = state.last_error.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            return Err(Error::Other(message));
+        }
+        return state
+            .last_report
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| Error::Other("The sweep finished without a report".into()));
     }
     let _ = app.emit("sweep://started", full);
     let engine = match state.engine() {
         Ok(engine) => engine,
         Err(err) => {
             state.sweeping.store(false, Ordering::SeqCst);
+            state.sweep_done.notify_waiters();
             return Err(err);
         }
     };
@@ -65,16 +81,23 @@ pub async fn run(app: &AppHandle, full: bool) -> Result<SweepReport> {
             let _ = emitter.emit("sweep://progress", progress);
         })
         .await;
-    state.sweeping.store(false, Ordering::SeqCst);
     match &result {
         Ok(report) => {
             *state.last_report.lock().unwrap_or_else(|e| e.into_inner()) = Some(report.clone());
             *state.last_error.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        }
+        Err(err) => {
+            *state.last_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(err.to_string());
+        }
+    }
+    state.sweeping.store(false, Ordering::SeqCst);
+    state.sweep_done.notify_waiters();
+    match &result {
+        Ok(report) => {
             let _ = app.emit("sweep://done", report);
             notify(app, &report.events);
         }
         Err(err) => {
-            *state.last_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(err.to_string());
             let _ = app.emit("sweep://error", SweepFailure { kind: err.kind(), message: err.to_string() });
         }
     }

@@ -20,120 +20,125 @@ function useNow(interval = 1000) {
   return now;
 }
 
-function SweepDial() {
+function SweepControl() {
   const { data: status } = useStatus();
+  const { data: settings } = useSettings();
   const sweep = useSweep();
   const sweepNow = useSweepNow();
   const now = useNow(1000);
-  const { data: settings } = useSettings();
   const intervalMs = (settings?.sweepIntervalMin ?? 5) * 60000;
   const nextAt = status?.nextAt ? new Date(status.nextAt).getTime() : null;
   const remaining = nextAt ? Math.max(0, nextAt - now) : 0;
-  const progress = sweep.running
-    ? sweep.total
+  const known = sweep.phase === "sweep" && sweep.total > 0;
+  const fraction = sweep.running
+    ? known
       ? sweep.done / sweep.total
-      : 0.08
+      : null
     : nextAt
       ? 1 - Math.min(1, remaining / intervalMs)
       : 0;
-  const r = 15;
+  const r = 7.5;
   const c = 2 * Math.PI * r;
-  const label = sweep.running
-    ? "Sweeping…"
-    : nextAt
-      ? `Next sweep in ${Math.ceil(remaining / 60000)}m · click to sweep now`
-      : "Sweep now";
-  return (
-    <Menu
-      placement="bottom-end"
-      width={220}
-      items={[
+  const rate = status?.rateLimit;
+  let main = "Not swept yet";
+  let sub = "";
+  if (sweep.running) {
+    main = known ? `Sweeping ${sweep.done}/${sweep.total}` : "Finding repos…";
+    sub = sweep.current ?? "";
+  } else {
+    if (status?.last?.finishedAt)
+      main = `Swept ${ago(status.last.finishedAt)} ago`.replace("now ago", "just now");
+    const next = nextAt
+      ? remaining < 60000
+        ? "next in <1m"
+        : `next in ${Math.ceil(remaining / 60000)}m`
+      : "";
+    sub = [next, rate ? `${rate.remaining.toLocaleString()} API left` : ""]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  const items = sweep.running
+    ? [
+        {
+          key: "running",
+          label: known ? `Sweeping ${sweep.done} of ${sweep.total} repos` : "Finding repositories…",
+          icon: "refresh" as const,
+          disabled: true,
+          onSelect: () => {},
+        },
+      ]
+    : [
         {
           key: "sweep",
           label: "Sweep now",
-          icon: "sweep",
+          icon: "sweep" as const,
           kbd: "Ctrl+R",
           onSelect: () => sweepNow.mutate(false),
         },
         {
           key: "deep",
           label: "Deep sweep",
-          icon: "layers",
-          hint: "rediscover + full",
+          icon: "layers" as const,
+          hint: "rediscover + refetch",
           onSelect: () => sweepNow.mutate(true),
         },
-      ]}
+      ];
+  return (
+    <Menu
+      placement="bottom-end"
+      width={250}
+      items={items}
       trigger={
         <button
           type="button"
-          className={s.dial}
+          className={s.control}
           data-running={sweep.running}
-          aria-label={label}
-          title={label}
-          onDoubleClick={() => sweepNow.mutate(false)}
+          aria-label={`${main}. ${sub}`}
         >
-          <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true">
-            <circle cx="17" cy="17" r={r} fill="none" stroke="var(--line-2)" strokeWidth="2" />
-            <motion.circle
-              cx="17"
-              cy="17"
-              r={r}
-              fill="none"
-              stroke="var(--accent)"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeDasharray={c}
-              animate={{ strokeDashoffset: c * (1 - progress) }}
-              transition={{ type: "spring", stiffness: 80, damping: 20 }}
-              transform="rotate(-90 17 17)"
-              style={{ filter: "drop-shadow(0 0 3px var(--accent-glow))" }}
-            />
-            {sweep.running && (
-              <g className={s.sweepArc}>
-                <path
-                  d="M17 2a15 15 0 0 1 10.6 4.4"
-                  fill="none"
-                  stroke="var(--accent)"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  opacity="0.9"
-                />
-              </g>
+          <svg
+            className={fraction === null ? s.ringSpin : undefined}
+            width="20"
+            height="20"
+            viewBox="0 0 20 20"
+            aria-hidden="true"
+          >
+            <circle cx="10" cy="10" r={r} fill="none" stroke="var(--line-3)" strokeWidth="2" />
+            {fraction === null ? (
+              <circle
+                cx="10"
+                cy="10"
+                r={r}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeDasharray={`${c * 0.28} ${c}`}
+              />
+            ) : (
+              <motion.circle
+                cx="10"
+                cy="10"
+                r={r}
+                fill="none"
+                stroke="var(--accent)"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeDasharray={c}
+                initial={false}
+                animate={{ strokeDashoffset: c * (1 - Math.max(0.02, fraction)) }}
+                transition={{ type: "spring", stiffness: 80, damping: 20 }}
+                transform="rotate(-90 10 10)"
+              />
             )}
           </svg>
-          <span className={s.dialGlyph}>
-            <Icon name="sweep" size={15} stroke={1.8} />
+          <span className={s.status}>
+            <span className={s.statusMain}>{main}</span>
+            <span className={s.statusSub}>{sub}</span>
           </span>
+          <Icon name="chevronDown" size={13} className={s.controlChevron} />
         </button>
       }
     />
-  );
-}
-
-function SweepStatusText() {
-  const { data: status } = useStatus();
-  const sweep = useSweep();
-  useNow(15000);
-  const rate = status?.rateLimit;
-  let main = "Not swept yet";
-  if (sweep.running) {
-    main =
-      sweep.phase === "discover"
-        ? "Discovering repos…"
-        : `Sweeping ${sweep.done}/${sweep.total || "…"}`;
-  } else if (status?.last?.finishedAt) {
-    main = `Swept ${ago(status.last.finishedAt)} ago`.replace("now ago", "just now");
-  }
-  const sub = sweep.running
-    ? (sweep.current ?? "")
-    : rate
-      ? `${rate.remaining.toLocaleString()} / ${rate.limit.toLocaleString()} API`
-      : "";
-  return (
-    <div className={s.status}>
-      <span className={s.statusMain}>{main}</span>
-      <span className={s.statusSub}>{sub}</span>
-    </div>
   );
 }
 
@@ -239,11 +244,10 @@ export function Titlebar({ sectionLabel }: { sectionLabel: string }) {
       <button type="button" className={s.search} onClick={() => setPaletteOpen(true)}>
         <Icon name="search" size={15} />
         <span className={s.searchLabel}>Search issues, repos, actions…</span>
-        <Kbd>{mac ? "⌘+K" : "Ctrl+K"}</Kbd>
+        <Kbd size="sm">{mac ? "⌘+K" : "Ctrl+K"}</Kbd>
       </button>
       <div className={s.right} data-tauri-drag-region>
-        <SweepStatusText />
-        <SweepDial />
+        <SweepControl />
         <span className={s.divider} />
         {viewer && (
           <Menu

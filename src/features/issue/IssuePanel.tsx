@@ -26,17 +26,9 @@ export function PanelPlaceholder() {
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
         >
-          <div className={s.emptyArt}>
-            {[0, 1, 2].map((i) => (
-              <motion.span
-                key={i}
-                className={s.emptyCard}
-                style={{ top: i * 38, opacity: 1 - i * 0.28, scale: 1 - i * 0.04 }}
-                animate={{ x: [0, i === 1 ? 10 : 0, 0] }}
-                transition={{ duration: 2.4, repeat: Number.POSITIVE_INFINITY, delay: i * 0.3 }}
-              />
-            ))}
-          </div>
+          <span className={s.emptyIcon}>
+            <Icon name="inbox" size={26} />
+          </span>
           <div className={s.emptyTitle}>Pick an issue</div>
           <div>
             Everything you need to triage is right here: replies, reactions, labels, assignees.
@@ -94,7 +86,9 @@ function Header({
           title="Show this repository"
         >
           <RepoDot fullName={summary.repoFullName} />
-          {summary.repoOwner}/<b>{summary.repoName}</b>
+          <span className={s.crumbText}>
+            {summary.repoOwner}/<b>{summary.repoName}</b>
+          </span>
         </button>
         <span className={s.num}>#{summary.number}</span>
         <div className={s.headActions}>
@@ -313,7 +307,7 @@ export function IssuePanel({ id }: { id: string }) {
                 <button type="button" className={s.addChip}>
                   <Icon name="plus" size={12} stroke={2} />
                   {summary.labels.length ? "Edit" : "Add label"}
-                  <Kbd>L</Kbd>
+                  <Kbd size="sm">L</Kbd>
                 </button>
               }
             />
@@ -348,7 +342,7 @@ export function IssuePanel({ id }: { id: string }) {
                 <button type="button" className={s.addChip}>
                   <Icon name="plus" size={12} stroke={2} />
                   {summary.assignees.length ? "Edit" : "Assign"}
-                  <Kbd>A</Kbd>
+                  <Kbd size="sm">A</Kbd>
                 </button>
               }
             />
@@ -444,9 +438,9 @@ export function IssuePanel({ id }: { id: string }) {
             variant="ghost"
             icon="reply"
             onClick={() => useUi.getState().focusComposer()}
+            kbd="C"
           >
             Reply
-            <Kbd>C</Kbd>
           </Button>
           <span style={{ marginLeft: "auto" }} />
           {isFetching && !isLoading && (

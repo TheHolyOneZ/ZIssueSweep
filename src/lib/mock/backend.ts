@@ -109,6 +109,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
   ];
   let activity: ActivityEntry[] = [];
   let sweeping = false;
+  let running: Promise<SweepReport> | null = null;
   let lastReport: SweepReport | null = null;
   let nextAt: string | null = iso(Date.now() + 4 * 60000 + 12000);
   const latency = Number(params.get("latency") ?? 140);
@@ -745,15 +746,19 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       }, 700),
     renderMarkdown: (text) => later(() => mdToHtml(text), 200),
     sweepNow: async (full) => {
-      if (sweeping) throw { kind: "other", message: "A sweep is already running" };
+      if (sweeping && running) return running;
       sweeping = true;
+      let resolveRun: (r: SweepReport) => void = () => {};
+      running = new Promise<SweepReport>((r) => {
+        resolveRun = r;
+      });
       started.emit(full);
       const startedAt = iso(Date.now());
       progress.emit({ phase: "discover", done: 0, total: 0, current: null });
       await wait(500);
       const active = repos.filter((r) => !r.excluded);
       const total = active.length;
-      const steps = 24;
+      const steps = Number(params.get("steps") ?? 24);
       for (let s = 1; s <= steps; s++) {
         await wait(full ? 110 : 70);
         const doneCount = Math.round((total * s) / steps);
@@ -859,6 +864,8 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       nextAt = iso(Date.now() + settings.sweepIntervalMin * 60000);
       done.emit(report);
       scheduled.emit(nextAt);
+      resolveRun(report);
+      running = null;
       return report;
     },
     sweepStatus: () =>

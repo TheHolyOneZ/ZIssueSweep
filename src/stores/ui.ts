@@ -182,6 +182,16 @@ export const useToasts = create<ToastState>()((set) => ({
 export const toast = (t: Omit<Toast, "id" | "duration"> & { duration?: number }) =>
   useToasts.getState().push(t);
 
+export interface SweepOutcome {
+  at: number;
+  ok: boolean;
+  newIssues: number;
+  newComments: number;
+  repos: number;
+  errors: number;
+  message: string | null;
+}
+
 interface SweepState {
   running: boolean;
   full: boolean;
@@ -189,7 +199,9 @@ interface SweepState {
   total: number;
   phase: "idle" | "discover" | "sweep" | "finish";
   current: string | null;
+  startedAt: number | null;
   wave: number;
+  outcome: SweepOutcome | null;
   set: (patch: Partial<Omit<SweepState, "set">>) => void;
 }
 
@@ -200,6 +212,8 @@ export const useSweep = create<SweepState>()((set) => ({
   total: 0,
   phase: "idle",
   current: null,
+  startedAt: null,
   wave: 0,
+  outcome: null,
   set: (patch) => set(patch),
 }));

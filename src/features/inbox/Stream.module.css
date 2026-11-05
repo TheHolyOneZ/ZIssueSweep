@@ -73,44 +73,8 @@
   outline: none;
 }
 
-.beam {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 120px;
-  z-index: 4;
-  pointer-events: none;
-}
 
-.beamLine {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--accent) 20%,
-    color-mix(in oklab, var(--accent) 50%, white) 50%,
-    var(--accent) 80%,
-    transparent
-  );
-  box-shadow:
-    0 0 18px 2px var(--accent-glow),
-    0 0 60px 6px color-mix(in oklab, var(--accent) 25%, transparent);
-}
 
-.beamTrail {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    to bottom,
-    transparent,
-    color-mix(in oklab, var(--accent) 10%, transparent)
-  );
-}
 
 .bulk {
   position: absolute;

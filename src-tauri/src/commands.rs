@@ -80,7 +80,7 @@ async fn adopt_token(app: &AppHandle, state: &AppState, token: String) -> Cmd<Vi
     let storage =
         state.vault.save(&token).map_err(|e| Error::Other(format!("could not store the token: {e}")))?;
     state.install_token(&token, storage)?;
-    state.reschedule.notify_one();
+    state.kick.notify_one();
     sweeper::refresh_badges(app);
     Ok(viewer)
 }

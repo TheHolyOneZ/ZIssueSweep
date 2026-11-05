@@ -13,10 +13,18 @@ import { hashString, labelStyle, repoColor } from "@/lib/color";
 import s from "./Bits.module.css";
 import { Icon } from "./icons";
 
-export function Kbd({ children, className }: { children: string; className?: string }) {
+export function Kbd({
+  children,
+  className,
+  size,
+}: {
+  children: string;
+  className?: string;
+  size?: "sm";
+}) {
   const keys = children.split("+");
   return (
-    <span className={`${s.kbd} ${className ?? ""}`}>
+    <span className={`${s.kbd} ${size === "sm" ? s.kbdSm : ""} ${className ?? ""}`}>
       {keys.map((k, i) => (
         <span key={i} className={s.key}>
           {k}
