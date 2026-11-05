@@ -1,6 +1,6 @@
 use rusqlite::{OptionalExtension, Row, params};
 
-use super::{Store, now_iso};
+use super::{Store, iso_days_ago, now_iso};
 use crate::error::{Error, Result};
 use crate::github::types::GqlRepo;
 use crate::models::{Affiliation, Repo};
@@ -53,7 +53,7 @@ impl RepoRecord {
     }
 }
 
-const REPO_COLUMNS: &str = "r.id, r.owner, r.name, r.full_name, r.description, r.url, r.is_private, r.is_archived, r.is_fork, r.has_issues, r.affiliation, r.viewer_permission, r.pushed_at, r.open_issue_count, r.pinned, r.muted, r.excluded, r.last_swept_at";
+const REPO_COLUMNS: &str = "r.id, r.owner, r.name, r.full_name, r.description, r.url, r.is_private, r.is_archived, r.is_fork, r.has_issues, r.affiliation, r.viewer_permission, r.pushed_at, r.open_issue_count, r.pinned, r.muted, r.excluded, r.last_swept_at, r.history_done_at";
 
 fn repo_from_row(row: &Row<'_>) -> rusqlite::Result<Repo> {
     Ok(Repo {
@@ -75,8 +75,10 @@ fn repo_from_row(row: &Row<'_>) -> rusqlite::Result<Repo> {
         muted: row.get(15)?,
         excluded: row.get(16)?,
         last_swept_at: row.get(17)?,
-        cached_open: row.get(18)?,
-        unread: row.get(19)?,
+        history: if row.get::<_, Option<String>>(18)?.is_some() { "done".into() } else { "pending".into() },
+        cached_open: row.get(19)?,
+        unread: row.get(20)?,
+        cached_closed: row.get(21)?,
     })
 }
 
@@ -137,7 +139,8 @@ impl Store {
                    (SELECT COUNT(*) FROM issues i
                       LEFT JOIN read_state rs ON rs.issue_id = i.id
                       LEFT JOIN snoozes sn ON sn.issue_id = i.id AND sn.until > ?1
-                    WHERE i.repo_id = r.id AND sn.issue_id IS NULL AND {UNREAD_SQL})
+                    WHERE i.repo_id = r.id AND sn.issue_id IS NULL AND {UNREAD_SQL}),
+                   (SELECT COUNT(*) FROM issues i WHERE i.repo_id = r.id AND i.state = 'CLOSED')
                  FROM repos r
                  WHERE r.present = 1
                  ORDER BY r.pinned DESC, lower(r.owner), lower(r.name)"
@@ -157,7 +160,8 @@ impl Store {
                    (SELECT COUNT(*) FROM issues i
                       LEFT JOIN read_state rs ON rs.issue_id = i.id
                       LEFT JOIN snoozes sn ON sn.issue_id = i.id AND sn.until > ?2
-                    WHERE i.repo_id = r.id AND sn.issue_id IS NULL AND {UNREAD_SQL})
+                    WHERE i.repo_id = r.id AND sn.issue_id IS NULL AND {UNREAD_SQL}),
+                   (SELECT COUNT(*) FROM issues i WHERE i.repo_id = r.id AND i.state = 'CLOSED')
                  FROM repos r WHERE r.id = ?1"
             );
             conn.query_row(&sql, params![id, now], repo_from_row)
@@ -223,6 +227,60 @@ impl Store {
     pub fn remove_repo(&self, id: &str) -> Result<()> {
         self.with(|conn| {
             conn.execute("DELETE FROM repos WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn prepare_history(&self, window: &str) -> Result<Option<String>> {
+        if self.meta_get("history_window")?.as_deref() != Some(window) {
+            self.reset_history()?;
+            self.meta_set("history_window", window)?;
+            let since = match window {
+                "90d" => Some(iso_days_ago(90)),
+                "365d" => Some(iso_days_ago(365)),
+                _ => None,
+            };
+            match since {
+                Some(since) => self.meta_set("history_since", &since)?,
+                None => self.meta_delete("history_since")?,
+            }
+        }
+        self.meta_get("history_since")
+    }
+
+    pub fn reset_history(&self) -> Result<()> {
+        self.with(|conn| {
+            conn.execute(
+                "UPDATE repos SET history_cursor = NULL, history_done_at = NULL, history_window = NULL",
+                [],
+            )?;
+            conn.execute("DELETE FROM meta WHERE key IN ('history_window', 'history_since')", [])?;
+            Ok(())
+        })
+    }
+
+    pub fn history_pending(&self, repo_ids: &[String]) -> Result<Vec<(String, String, Option<String>)>> {
+        let wanted: std::collections::HashSet<&str> = repo_ids.iter().map(String::as_str).collect();
+        self.with(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, full_name, history_cursor FROM repos WHERE history_done_at IS NULL AND present = 1 AND excluded = 0 ORDER BY pinned DESC, pushed_at DESC",
+            )?;
+            let rows = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
+            Ok(rows
+                .collect::<rusqlite::Result<Vec<(String, String, Option<String>)>>>()?
+                .into_iter()
+                .filter(|(id, _, _)| wanted.contains(id.as_str()))
+                .collect())
+        })
+    }
+
+    pub fn set_history_progress(&self, id: &str, cursor: Option<&str>, done: bool) -> Result<()> {
+        let now = now_iso();
+        self.with(|conn| {
+            conn.execute(
+                "UPDATE repos SET history_cursor = ?2, history_done_at = CASE WHEN ?3 THEN ?4 ELSE NULL END WHERE id = ?1",
+                params![id, cursor, done, now],
+            )?;
             Ok(())
         })
     }

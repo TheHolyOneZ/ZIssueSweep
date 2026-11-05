@@ -42,6 +42,14 @@ fn issue(
     })
 }
 
+fn closed_issue(id: &str, repo_id: &str, number: i64) -> Value {
+    let mut value = issue(id, repo_id, number, "erin", "2025-06-01T10:00:00Z", 1, Some("erin"));
+    value["state"] = json!("CLOSED");
+    value["stateReason"] = json!("COMPLETED");
+    value["closedAt"] = json!("2025-06-01T10:00:00Z");
+    value
+}
+
 fn respond(world: &mut World, query: &str) -> Value {
     world.queries.push(query.to_string());
     let rate = json!({ "remaining": 4999, "limit": 5000, "resetAt": "2026-11-05T13:00:00Z" });
@@ -61,6 +69,26 @@ fn respond(world: &mut World, query: &str) -> Value {
         for line in query.lines().filter(|l| l.contains(": node(id:")) {
             let alias = line.trim().split(':').next().unwrap_or("r0").to_string();
             let repo_id = line.split("node(id: \"").nth(1).and_then(|r| r.split('"').next()).unwrap_or("");
+            if line.contains("states: [CLOSED]") {
+                let next_page = line.contains("after: \"k1\"");
+                let page = match (repo_id, next_page) {
+                    ("R_1", false) => {
+                        json!({ "pageInfo": { "hasNextPage": true, "endCursor": "k1" }, "nodes": [closed_issue("C_1", "R_1", 101)] })
+                    }
+                    ("R_1", true) => {
+                        json!({ "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [closed_issue("C_2", "R_1", 102)] })
+                    }
+                    ("R_2", _) => {
+                        json!({ "pageInfo": { "hasNextPage": false, "endCursor": null }, "nodes": [closed_issue("C_3", "R_2", 201)] })
+                    }
+                    _ => {
+                        data.insert(alias.clone(), Value::Null);
+                        continue;
+                    }
+                };
+                data.insert(alias, json!({ "id": repo_id, "issues": page }));
+                continue;
+            }
             let paged = line.contains("after: \"c1\"");
             let issues = match (repo_id, world.round, paged) {
                 ("R_1", 0, false) => {
@@ -144,6 +172,7 @@ async fn sweeps_discover_page_diff_and_tolerate_missing_repos() {
     let store = Arc::new(Store::open_in_memory().unwrap());
     let mut settings = store.settings().unwrap();
     settings.import_window_days = 3650;
+    settings.closed_history = "off".into();
     store.set_settings(&settings).unwrap();
     let gh = GitHub::with_endpoints("test-token", base.clone(), format!("{base}/graphql")).unwrap();
     let engine = Engine::new(gh, store.clone());
@@ -192,4 +221,57 @@ async fn sweeps_discover_page_diff_and_tolerate_missing_repos() {
     assert!(!r1.contains("states: [OPEN]"), "incremental sweeps include closed issues");
     assert!(r3.contains("states: [OPEN]"), "a repo that never swept successfully stays in import mode");
     assert_eq!(store.recent_events(10).unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn history_backfill_pages_resumes_and_restarts_on_window_change() {
+    let world = Arc::new(Mutex::new(World::default()));
+    let base = serve(world.clone()).await;
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let mut settings = store.settings().unwrap();
+    settings.import_window_days = 3650;
+    settings.closed_history = "all".into();
+    store.set_settings(&settings).unwrap();
+    let gh = GitHub::with_endpoints("test-token", base.clone(), format!("{base}/graphql")).unwrap();
+    let engine = Engine::new(gh, store.clone());
+
+    let phases = Arc::new(Mutex::new(Vec::new()));
+    let sink = phases.clone();
+    let report = engine.sweep(false, move |p| sink.lock().unwrap().push(p.phase)).await.unwrap();
+    assert_eq!(report.history_loaded, 3);
+    assert!(phases.lock().unwrap().contains(&zis_core::models::SweepPhase::History));
+    for id in ["C_1", "C_2", "C_3"] {
+        let summary = store.get_issue(id, "zed").unwrap();
+        assert_eq!(summary.state, "CLOSED");
+        assert_eq!(summary.unread, UnreadKind::None);
+    }
+    assert!(report.events.iter().all(|e| !e.issue_id.starts_with("C_")));
+    let history_queries =
+        |w: &World| w.queries.iter().filter(|q| q.contains("states: [CLOSED]")).cloned().collect::<Vec<_>>();
+    assert_eq!(history_queries(&world.lock().unwrap()).len(), 2);
+    let repos = store.list_repos().unwrap();
+    let status = |id: &str| repos.iter().find(|r| r.id == id).unwrap().history.clone();
+    assert_eq!(status("R_1"), "done");
+    assert_eq!(status("R_2"), "done");
+    assert_eq!(status("R_3"), "pending");
+    let closed = store
+        .list_issues(&IssueFilter { lens: Lens::Closed, ..Default::default() }, "zed", 30, 50, 0)
+        .unwrap();
+    assert_eq!(closed.total, 3);
+
+    world.lock().unwrap().round = 1;
+    engine.sweep(false, |_| {}).await.unwrap();
+    let after_second = history_queries(&world.lock().unwrap());
+    assert_eq!(after_second.len(), 3, "only the unfinished repository is asked again");
+    assert!(!after_second[2].contains("\"R_1\""));
+
+    settings.closed_history = "90d".into();
+    store.set_settings(&settings).unwrap();
+    engine.sweep(false, |_| {}).await.unwrap();
+    let after_window = history_queries(&world.lock().unwrap());
+    let last = after_window.last().unwrap();
+    assert!(
+        last.contains("\"R_1\"") && last.contains("filterBy: { since:"),
+        "window change restarts history with a since filter"
+    );
 }

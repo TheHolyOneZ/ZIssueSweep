@@ -114,6 +114,7 @@ pub fn run() {
             commands::bulk_assign_self,
             commands::bulk_add_label,
             commands::bulk_close,
+            commands::rebuild_history,
         ])
         .run(tauri::generate_context!())
         .expect("failed to start ZIssueSweep");

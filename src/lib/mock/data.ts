@@ -237,6 +237,7 @@ export interface MockIssue {
   lastCommentText: string;
   seen: { updatedAt: string; commentCount: number } | null;
   snoozedUntil: string | null;
+  mentioned: boolean;
   reactions: ReactionGroup[];
   timeline: TimelineEvent[];
 }
@@ -329,6 +330,8 @@ export function generate(seed = 7) {
       excluded: false,
       lastSweptAt: iso(now - 4 * 60000),
       cachedOpen: 0,
+      cachedClosed: 0,
+      history: "done",
       unread: 0,
     });
     labelSets.set(
@@ -361,7 +364,7 @@ export function generate(seed = 7) {
       }
       const commentCount = r() < 0.3 ? 0 : Math.floor(r() ** 1.7 * 22);
       const lastCommentAuthor = commentCount > 0 ? (r() < 0.25 ? VIEWER : pick(r, USERS)) : null;
-      const closed = r() < 0.12;
+      const closed = r() < (ageDays > 30 ? 0.45 : 0.12);
       const assignees = r() < 0.35 ? [r() < 0.6 ? VIEWER : pick(r, USERS)] : [];
       const recent = now - updated < 10 * 86400000;
       const seenAll = !recent || r() < 0.45;
@@ -395,10 +398,15 @@ export function generate(seed = 7) {
               }
             : null,
         snoozedUntil: null,
+        mentioned: false,
         reactions: randomReactions(r),
         timeline: [],
       };
       issue.reactionCount = issue.reactions.reduce((s, x) => s + x.count, 0);
+      issue.mentioned =
+        issue.body.includes(`@${VIEWER}`) ||
+        issue.lastCommentText.includes(`@${VIEWER}`) ||
+        r() < 0.06;
       if (issue.lastCommentAuthor === VIEWER || (commentCount === 0 && author === VIEWER)) {
         issue.seen = { updatedAt: issue.updatedAt, commentCount };
       }

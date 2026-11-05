@@ -1,6 +1,7 @@
 use zis_core::Store;
 use zis_core::models::{
-    Actor, Affiliation, IssueFilter, Label, Lens, SortKey, SweepEventKind, UnreadKind, Viewer,
+    Actor, Affiliation, IssueFilter, Label, Lens, RangeField, RangeFilter, RangeOp, SortKey, SweepEventKind,
+    UnreadKind, Viewer,
 };
 use zis_core::store::{ApplyContext, IssueRecord, RepoRecord, iso_days_ago, now_iso};
 
@@ -57,7 +58,7 @@ fn setup() -> Store {
 }
 
 fn ctx<'a>(now: &'a str, cutoff: &'a str, import: bool) -> ApplyContext<'a> {
-    ApplyContext { viewer: "zed", import, import_cutoff: cutoff, now }
+    ApplyContext { viewer: "zed", import, quiet: false, import_cutoff: cutoff, now }
 }
 
 #[test]
@@ -371,4 +372,148 @@ fn local_patches_update_filters_and_state() {
     let closed = store.get_issue("I1", "zed").unwrap();
     assert_eq!(closed.state, "CLOSED");
     assert_eq!(closed.state_reason.as_deref(), Some("NOT_PLANNED"));
+}
+
+fn closed(id: &str, repo: &str, number: i64, author: &str, updated: &str, reason: &str) -> IssueRecord {
+    let mut rec = issue(id, repo, number, author, updated);
+    rec.state = "CLOSED".into();
+    rec.state_reason = Some(reason.into());
+    rec.closed_at = Some(updated.into());
+    rec
+}
+
+fn ids(store: &Store, f: IssueFilter) -> Vec<String> {
+    let mut v: Vec<String> =
+        store.list_issues(&f, "zed", 30, 500, 0).unwrap().items.into_iter().map(|i| i.id).collect();
+    v.sort();
+    v
+}
+
+#[test]
+fn state_override_beats_lens_defaults() {
+    let store = setup();
+    let now = now_iso();
+    let cutoff = iso_days_ago(14);
+    let mut open = issue("I1", "R1", 1, "alice", &now);
+    open.assignees = vec![Actor { login: "zed".into(), avatar_url: String::new() }];
+    let mut done = closed("I2", "R1", 2, "bob", &now, "COMPLETED");
+    done.assignees = vec![Actor { login: "zed".into(), avatar_url: String::new() }];
+    store.apply_issues(&[open, done], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+
+    let assigned = || IssueFilter { lens: Lens::Assigned, ..Default::default() };
+    assert_eq!(ids(&store, assigned()), vec!["I1"]);
+    assert_eq!(ids(&store, IssueFilter { state: Some("closed".into()), ..assigned() }), vec!["I2"]);
+    assert_eq!(ids(&store, IssueFilter { state: Some("all".into()), ..assigned() }), vec!["I1", "I2"]);
+    assert_eq!(
+        ids(&store, IssueFilter { lens: Lens::Open, state: Some("any".into()), ..Default::default() }),
+        vec!["I1", "I2"]
+    );
+    assert_eq!(
+        ids(&store, IssueFilter { lens: Lens::Inbox, state: Some("closed".into()), ..Default::default() }),
+        vec!["I2"]
+    );
+    assert_eq!(ids(&store, IssueFilter { lens: Lens::Inbox, ..Default::default() }), vec!["I1", "I2"]);
+
+    let counts = store.lens_counts("zed", 30).unwrap();
+    let get = |lens: Lens| counts.iter().find(|c| c.lens == lens).unwrap().count;
+    assert_eq!(get(Lens::Open), 1);
+    assert_eq!(get(Lens::Closed), 1);
+    assert_eq!(get(Lens::All), 2);
+}
+
+#[test]
+fn ranges_reasons_milestones_and_exclusions() {
+    let store = setup();
+    let now = now_iso();
+    let cutoff = iso_days_ago(14);
+    let mut fresh = issue("I1", "R1", 1, "alice", &now);
+    fresh.comment_count = 8;
+    fresh.reaction_count = 4;
+    fresh.milestone = Some("v2.0".into());
+    let old = issue("I2", "R2", 2, "bob", &iso_days_ago(90));
+    let dup = closed("I3", "R1", 3, "carol", &iso_days_ago(2), "DUPLICATE");
+    let wont = closed("I4", "R2", 4, "dave", &iso_days_ago(40), "NOT_PLANNED");
+    store.apply_issues(&[fresh, old, dup, wont], "mixed", &ctx(&now, &cutoff, false)).unwrap();
+
+    let all = || IssueFilter { lens: Lens::All, ..Default::default() };
+    let range = |field, op, value| RangeFilter { field, op, value };
+    assert_eq!(
+        ids(&store, IssueFilter { ranges: vec![range(RangeField::Updated, RangeOp::Lt, 7)], ..all() }),
+        vec!["I1", "I3"]
+    );
+    assert_eq!(
+        ids(&store, IssueFilter { ranges: vec![range(RangeField::Updated, RangeOp::Gt, 30)], ..all() }),
+        vec!["I2", "I4"]
+    );
+    assert_eq!(
+        ids(&store, IssueFilter { ranges: vec![range(RangeField::Closed, RangeOp::Lt, 7)], ..all() }),
+        vec!["I3"]
+    );
+    assert_eq!(
+        ids(&store, IssueFilter { ranges: vec![range(RangeField::Comments, RangeOp::Gt, 5)], ..all() }),
+        vec!["I1"]
+    );
+    assert_eq!(
+        ids(&store, IssueFilter { ranges: vec![range(RangeField::Reactions, RangeOp::Gt, 2)], ..all() }),
+        vec!["I1"]
+    );
+    assert_eq!(ids(&store, IssueFilter { reasons: vec!["not-planned".into()], ..all() }), vec!["I4"]);
+    assert_eq!(
+        ids(&store, IssueFilter { reasons: vec!["duplicate".into(), "completed".into()], ..all() }),
+        vec!["I3"]
+    );
+    assert_eq!(ids(&store, IssueFilter { milestones: vec!["V2.0".into()], ..all() }), vec!["I1"]);
+    assert_eq!(ids(&store, IssueFilter { no_milestone: true, ..all() }), vec!["I2", "I3", "I4"]);
+    assert_eq!(ids(&store, IssueFilter { exclude_repos: vec!["lib".into()], ..all() }), vec!["I1", "I3"]);
+    assert_eq!(ids(&store, IssueFilter { exclude_owners: vec!["zed".into()], ..all() }), vec!["I2", "I4"]);
+
+    let closed_first = store
+        .list_issues(&IssueFilter { sort: SortKey::Closed, ..all() }, "zed", 30, 10, 0)
+        .unwrap()
+        .items
+        .into_iter()
+        .map(|i| i.id)
+        .collect::<Vec<_>>();
+    assert_eq!(&closed_first[..2], &["I3".to_string(), "I4".to_string()]);
+    let stalest =
+        store.list_issues(&IssueFilter { sort: SortKey::LeastUpdated, ..all() }, "zed", 30, 1, 0).unwrap();
+    assert_eq!(stalest.items[0].id, "I2");
+
+    let facets = store.facets().unwrap();
+    assert_eq!(facets.milestones[0].value, "v2.0");
+    let overview = store.overview("zed", 30).unwrap();
+    assert_eq!(overview.total_closed, 2);
+    assert_eq!(overview.closed_recent, 1);
+    let repos = store.list_repos().unwrap();
+    assert_eq!(repos.iter().find(|r| r.id == "R2").unwrap().cached_closed, 1);
+}
+
+#[test]
+fn mentions_stick_after_later_comments() {
+    let store = setup();
+    let now = now_iso();
+    let cutoff = iso_days_ago(14);
+    let mut first = issue("I1", "R1", 1, "alice", &now);
+    first.comment_count = 1;
+    first.last_comment_author = Some("bob".into());
+    first.last_comment_text = "hey @zed can you look".into();
+    store.apply_issues(&[first.clone()], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+    let mut later = first;
+    later.comment_count = 2;
+    later.last_comment_author = Some("carol".into());
+    later.last_comment_text = "same here".into();
+    store.apply_issues(&[later], "zed/app", &ctx(&now, &cutoff, false)).unwrap();
+    assert_eq!(ids(&store, IssueFilter { lens: Lens::Mentioned, ..Default::default() }), vec!["I1"]);
+}
+
+#[test]
+fn quiet_apply_stores_history_as_read_without_events() {
+    let store = setup();
+    let now = now_iso();
+    let cutoff = iso_days_ago(14);
+    let quiet = ApplyContext { viewer: "zed", import: false, quiet: true, import_cutoff: &cutoff, now: &now };
+    let events =
+        store.apply_issues(&[closed("I1", "R1", 1, "alice", &now, "COMPLETED")], "zed/app", &quiet).unwrap();
+    assert!(events.is_empty());
+    assert_eq!(store.get_issue("I1", "zed").unwrap().unread, UnreadKind::None);
 }

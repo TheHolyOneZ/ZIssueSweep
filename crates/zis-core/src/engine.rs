@@ -21,6 +21,9 @@ pub const PAGE_SIZE: u32 = 50;
 pub const CONCURRENCY: usize = 3;
 pub const MAX_PAGES: usize = 40;
 pub const DISCOVERY_TTL_HOURS: i64 = 6;
+pub const HISTORY_PAGE_SIZE: u32 = 100;
+pub const HISTORY_BUDGET: usize = 8;
+pub const HISTORY_BUDGET_DEEP: usize = 200;
 
 #[derive(Deserialize)]
 struct RepoIssues {
@@ -175,6 +178,7 @@ impl Engine {
         }
 
         let total = plans.len() as u32;
+        let plan_ids: Vec<String> = plans.iter().map(|p| p.repo.id.clone()).collect();
         progress(SweepProgress { phase: SweepPhase::Sweep, done: 0, total, current: None });
 
         let batches: Vec<Vec<Plan>> = plans.chunks(BATCH_SIZE).map(<[Plan]>::to_vec).collect();
@@ -211,6 +215,7 @@ impl Engine {
                 let ctx = ApplyContext {
                     viewer: &viewer.login,
                     import: outcome.plan.import,
+                    quiet: false,
                     import_cutoff: &import_cutoff,
                     now: &started_at,
                 };
@@ -229,6 +234,27 @@ impl Engine {
         }
         drop(stream);
 
+        if settings.closed_history != "off" {
+            match self
+                .history_phase(
+                    &settings.closed_history,
+                    &plan_ids,
+                    force_full,
+                    &viewer.login,
+                    &started_at,
+                    &progress,
+                )
+                .await
+            {
+                Ok((loaded, history_rate)) => {
+                    report.history_loaded = loaded;
+                    rate = history_rate.or(rate);
+                }
+                Err(err @ (Error::Unauthorized | Error::RateLimited { .. })) => return Err(err),
+                Err(err) => report.errors.push(format!("closed history: {err}")),
+            }
+        }
+
         report.new_issues =
             report.events.iter().filter(|e| e.kind == SweepEventKind::NewIssue).count() as u32;
         report.new_comments =
@@ -244,6 +270,94 @@ impl Engine {
         Ok(report)
     }
 
+    async fn history_phase<F>(
+        &self,
+        window: &str,
+        repo_ids: &[String],
+        deep: bool,
+        viewer: &str,
+        now: &str,
+        progress: &F,
+    ) -> Result<(u32, Option<RateLimit>)>
+    where
+        F: Fn(SweepProgress) + Send + Sync,
+    {
+        let since = self.store.prepare_history(window)?;
+        let mut queue = self.store.history_pending(repo_ids)?;
+        let total = repo_ids.len() as u32;
+        let mut finished = total.saturating_sub(queue.len() as u32);
+        if queue.is_empty() {
+            return Ok((0, None));
+        }
+        progress(SweepProgress { phase: SweepPhase::History, done: finished, total, current: None });
+        let mut budget = if deep { HISTORY_BUDGET_DEEP } else { HISTORY_BUDGET };
+        let mut loaded = 0u32;
+        let mut rate = None;
+        let ctx = ApplyContext { viewer, import: false, quiet: true, import_cutoff: now, now };
+        while budget > 0 && !queue.is_empty() {
+            budget -= 1;
+            let batch: Vec<(String, String, Option<String>)> =
+                queue.drain(..queue.len().min(BATCH_SIZE)).collect();
+            let targets: Vec<SweepTarget<'_>> = batch
+                .iter()
+                .enumerate()
+                .map(|(i, (id, _, cursor))| SweepTarget {
+                    alias: format!("h{i}"),
+                    repo_id: id,
+                    since: since.as_deref(),
+                    states: Some("CLOSED"),
+                    after: cursor.as_deref(),
+                })
+                .collect();
+            let query = queries::sweep_batch(&targets, HISTORY_PAGE_SIZE);
+            let (data, errors) =
+                self.gh.graphql_partial::<Value>(&query, Value::Object(Default::default())).await?;
+            let mut data = data.unwrap_or(Value::Null);
+            rate = data
+                .get("rateLimit")
+                .cloned()
+                .and_then(|v| serde_json::from_value::<GqlRateLimit>(v).ok())
+                .map(RateLimit::from)
+                .or(rate);
+            if data.is_null() && !errors.is_empty() {
+                return Err(Error::GraphQl(errors.into_iter().map(|e| e.message).collect()));
+            }
+            for (i, (id, name, _)) in batch.into_iter().enumerate() {
+                let node = data.get_mut(format!("h{i}")).map(Value::take).unwrap_or(Value::Null);
+                if node.is_null() {
+                    continue;
+                }
+                let Ok(parsed) = serde_json::from_value::<RepoIssues>(node) else { continue };
+                let next = parsed.issues.next_cursor();
+                let records: Vec<IssueRecord> = parsed
+                    .issues
+                    .items()
+                    .into_iter()
+                    .map(|issue| IssueRecord::from_gql(issue, &id))
+                    .collect();
+                loaded += records.len() as u32;
+                self.store.apply_issues(&records, &name, &ctx)?;
+                match next {
+                    Some(cursor) => {
+                        self.store.set_history_progress(&id, Some(&cursor), false)?;
+                        queue.push((id, name.clone(), Some(cursor)));
+                    }
+                    None => {
+                        self.store.set_history_progress(&id, None, true)?;
+                        finished += 1;
+                    }
+                }
+                progress(SweepProgress {
+                    phase: SweepPhase::History,
+                    done: finished,
+                    total,
+                    current: Some(name),
+                });
+            }
+        }
+        Ok((loaded, rate))
+    }
+
     async fn sweep_batch(&self, batch: Vec<Plan>) -> Result<(Vec<RepoOutcome>, Option<RateLimit>)> {
         let targets: Vec<SweepTarget<'_>> = batch
             .iter()
@@ -252,7 +366,7 @@ impl Engine {
                 alias: format!("r{i}"),
                 repo_id: &p.repo.id,
                 since: p.since.as_deref(),
-                open_only: p.open_only,
+                states: p.open_only.then_some("OPEN"),
                 after: None,
             })
             .collect();
@@ -327,7 +441,7 @@ impl Engine {
             alias: "r0".into(),
             repo_id: &plan.repo.id,
             since: plan.since.as_deref(),
-            open_only: plan.open_only,
+            states: plan.open_only.then_some("OPEN"),
             after: Some(after),
         };
         let query = queries::sweep_batch(std::slice::from_ref(&target), PAGE_SIZE);

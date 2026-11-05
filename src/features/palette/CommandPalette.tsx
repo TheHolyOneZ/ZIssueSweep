@@ -2,7 +2,7 @@ import { motion } from "motion/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { IssueSummary } from "@/bindings/IssueSummary";
 import { api, openExternal } from "@/lib/api";
-import { buildFilter } from "@/lib/filter-lang";
+import { buildFilter, withState } from "@/lib/filter-lang";
 import { useRepos, useSettings, useSettingsUpdate, useSweepNow, useViews } from "@/lib/queries";
 import { ago } from "@/lib/time";
 import { type Section, useUi } from "@/stores/ui";
@@ -95,10 +95,42 @@ export function CommandPalette() {
         id: "deep",
         group: "Actions",
         label: "Deep sweep",
-        hint: "Rediscover repositories and refetch every open issue",
+        hint: "Rediscover repositories, refetch open issues and finish closed history",
         icon: ic("layers"),
         keywords: "full resync",
         run: () => sweepNow.mutate(true),
+      },
+      {
+        id: "states-all",
+        group: "Actions",
+        label: "Show open and closed issues",
+        hint: "Switch the current list to all states",
+        icon: ic("layers"),
+        keywords: "is:all closed history everything both",
+        run: () => {
+          const st = useUi.getState();
+          useUi.setState({ section: "inbox", query: withState(st.query, st.lens, "all") });
+        },
+      },
+      {
+        id: "states-closed",
+        group: "Actions",
+        label: "Show closed issues",
+        icon: ic("issueDone"),
+        keywords: "is:closed done finished",
+        run: () => {
+          const st = useUi.getState();
+          useUi.setState({ section: "inbox", query: withState(st.query, st.lens, "closed") });
+        },
+      },
+      {
+        id: "rebuild-history",
+        group: "Actions",
+        label: "Rebuild closed history",
+        hint: "Reload every closed issue from GitHub",
+        icon: ic("refresh"),
+        keywords: "closed history backfill reload",
+        run: () => api.rebuildHistory().then(() => sweepNow.mutate(true)),
       },
       {
         id: "new",

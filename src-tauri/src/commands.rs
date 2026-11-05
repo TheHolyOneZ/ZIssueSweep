@@ -396,6 +396,9 @@ pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settin
         shortcut::apply(&app, settings.global_shortcut.as_deref())
             .map_err(|e| Error::Other(format!("could not register the shortcut: {e}")))?;
     }
+    if previous.closed_history != settings.closed_history {
+        state.kick.notify_one();
+    }
     if previous.include_archived != settings.include_archived
         || previous.include_forks != settings.include_forks
         || previous.include_contributed != settings.include_contributed
@@ -459,4 +462,9 @@ pub async fn bulk_close(
     let result = state.engine()?.bulk_close(&ids, reason).await?;
     sweeper::refresh_badges(&app);
     Ok(result)
+}
+
+#[tauri::command]
+pub fn rebuild_history(state: State<'_, AppState>) -> Cmd<()> {
+    state.store.reset_history()
 }

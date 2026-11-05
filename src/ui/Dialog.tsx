@@ -74,7 +74,14 @@ export function Dialog({
                   <>
                     <div className={s.head}>
                       <h2 className={s.title}>{title}</h2>
-                      <IconButton icon="x" label="Close" kbd="Esc" small onClick={onClose} />
+                      <IconButton
+                        icon="x"
+                        label="Close"
+                        kbd="Esc"
+                        small
+                        tabIndex={-1}
+                        onClick={onClose}
+                      />
                     </div>
                     <div className={s.body}>{children}</div>
                     {footer && <div className={s.foot}>{footer}</div>}

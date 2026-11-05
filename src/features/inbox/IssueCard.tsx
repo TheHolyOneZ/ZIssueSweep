@@ -28,6 +28,7 @@ export const IssueCard = memo(function IssueCard({
   handlers,
   index,
   fresh,
+  timeField = "updated",
 }: {
   issue: IssueSummary;
   focused: boolean;
@@ -38,6 +39,7 @@ export const IssueCard = memo(function IssueCard({
   handlers: CardHandlers;
   index: number;
   fresh: boolean;
+  timeField?: "updated" | "created" | "closed";
 }) {
   const x = useMotionValue(0);
   const sweepOpacity = useTransform(x, [0, 40, THRESHOLD], [0, 0.6, 1]);
@@ -53,6 +55,24 @@ export const IssueCard = memo(function IssueCard({
     if (leaving) animate(x, 520, { type: "spring", stiffness: 260, damping: 32 });
   }, [leaving, x]);
   const unread = issue.unread === "new" || issue.unread === "comments";
+  const closed = issue.state === "CLOSED";
+  const reason =
+    issue.stateReason === "NOT_PLANNED"
+      ? "not planned"
+      : issue.stateReason === "DUPLICATE"
+        ? "duplicate"
+        : closed
+          ? "completed"
+          : null;
+  const showClosed =
+    closed && issue.closedAt && (timeField === "closed" || timeField === "updated");
+  const timeValue = showClosed
+    ? (issue.closedAt as string)
+    : timeField === "created"
+      ? issue.createdAt
+      : issue.updatedAt;
+  const timePrefix = showClosed ? "closed " : timeField === "created" ? "opened " : "";
+  const timeLabel = showClosed ? "Closed" : timeField === "created" ? "Opened" : "Updated";
   const hue = repoColor(issue.repoFullName);
   const labels = issue.labels.slice(0, 3);
   return (
@@ -94,6 +114,7 @@ export const IssueCard = memo(function IssueCard({
         tabIndex={-1}
         className={s.card}
         data-unread={unread}
+        data-closed={closed}
         data-focused={focused}
         data-selected={selected}
         data-checked={checked}
@@ -137,8 +158,9 @@ export const IssueCard = memo(function IssueCard({
               {issue.repoOwner}/<b>{issue.repoName}</b>
             </span>
             <span className={s.number}>#{issue.number}</span>
-            <span className={s.time} title={fullDate(issue.updatedAt)}>
-              {ago(issue.updatedAt)}
+            <span className={s.time} title={`${timeLabel} ${fullDate(timeValue)}`}>
+              {timePrefix}
+              {ago(timeValue)}
             </span>
           </div>
           <div className={s.titleRow}>
@@ -164,6 +186,11 @@ export const IssueCard = memo(function IssueCard({
                 <span className={s.snoozed} title={`Snoozed until ${fullDate(issue.snoozedUntil)}`}>
                   <Icon name="clock" size={13} />
                   {until(issue.snoozedUntil)}
+                </span>
+              )}
+              {closed && reason && (
+                <span className={s.reason} data-reason={issue.stateReason ?? "COMPLETED"}>
+                  {reason}
                 </span>
               )}
               {issue.needsReply && issue.state === "OPEN" && (

@@ -81,6 +81,11 @@
   letter-spacing: -0.02em;
 }
 
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
 .body {
   margin: 0;
   color: var(--text-2);

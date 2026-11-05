@@ -1,4 +1,4 @@
-import { SHORTCUTS } from "@/lib/hotkeys";
+import { FILTER_SYNTAX, SHORTCUTS } from "@/lib/hotkeys";
 import { modKey } from "@/lib/platform";
 import { useUi } from "@/stores/ui";
 import { Kbd } from "@/ui/Bits";
@@ -12,7 +12,7 @@ export function ShortcutSheet() {
     <Dialog
       open={open}
       onClose={() => setOpen(false)}
-      title="Keyboard shortcuts"
+      title="Shortcuts & filter syntax"
       width={720}
       top="8vh"
     >
@@ -30,6 +30,15 @@ export function ShortcutSheet() {
                 </span>
               </div>
             ))}
+          </div>
+        ))}
+      </div>
+      <div className={s.syntax}>
+        <h4>Filter syntax</h4>
+        {FILTER_SYNTAX.map((f) => (
+          <div key={f.token} className={s.syntaxRow}>
+            <code>{f.token}</code>
+            <span>{f.meaning}</span>
           </div>
         ))}
       </div>

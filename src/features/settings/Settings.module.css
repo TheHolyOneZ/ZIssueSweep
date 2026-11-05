@@ -255,3 +255,15 @@
   font-family: var(--font-mono);
   font-size: 12px !important;
 }
+
+.historyControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.rowHint b {
+  color: var(--text-1);
+  font-weight: 600;
+}

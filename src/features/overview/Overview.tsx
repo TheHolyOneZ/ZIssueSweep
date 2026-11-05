@@ -17,6 +17,7 @@ function Tile({
   hint,
   hero,
   lens,
+  query,
   index,
 }: {
   label: string;
@@ -25,6 +26,7 @@ function Tile({
   hint: string;
   hero?: boolean;
   lens: Lens;
+  query?: string;
   index: number;
 }) {
   return (
@@ -32,7 +34,18 @@ function Tile({
       type="button"
       className={s.tile}
       data-hero={hero}
-      onClick={() => useUi.getState().setLens(lens)}
+      onClick={() =>
+        query === undefined
+          ? useUi.getState().setLens(lens)
+          : useUi.setState({
+              section: "inbox",
+              lens,
+              query,
+              viewId: null,
+              focusIndex: 0,
+              checked: [],
+            })
+      }
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 300, damping: 28, delay: index * 0.05 }}
@@ -52,20 +65,25 @@ function Tile({
   );
 }
 
-function Heatmap({ days }: { days: { day: string; opened: number; activity: number }[] }) {
+function Heatmap({
+  days,
+}: {
+  days: { day: string; opened: number; closed: number; activity: number }[];
+}) {
   const cells = useMemo(() => {
     const map = new Map(days.map((d) => [d.day, d]));
     const today = new Date();
     const start = new Date(today);
     start.setDate(start.getDate() - 7 * 26 + 1 - start.getDay());
-    const out: { day: string; value: number; opened: number }[] = [];
+    const out: { day: string; value: number; opened: number; closed: number }[] = [];
     for (let d = new Date(start); d <= today; d.setDate(d.getDate() + 1)) {
       const key = d.toISOString().slice(0, 10);
       const entry = map.get(key);
       out.push({
         day: key,
-        value: (entry?.activity ?? 0) + (entry?.opened ?? 0) * 2,
+        value: (entry?.activity ?? 0) + (entry?.opened ?? 0) * 2 + (entry?.closed ?? 0),
         opened: entry?.opened ?? 0,
+        closed: entry?.closed ?? 0,
       });
     }
     return out;
@@ -100,7 +118,7 @@ function Heatmap({ days }: { days: { day: string; opened: number; activity: numb
           return (
             <Tooltip
               key={c.day}
-              label={`${new Date(c.day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${c.value} activity · ${c.opened} opened`}
+              label={`${new Date(c.day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })} · ${c.value} activity · ${c.opened} opened · ${c.closed} closed`}
               side="top"
               delay={80}
             >
@@ -219,6 +237,15 @@ export function OverviewPage() {
             />
             <Tile
               index={4}
+              label="Closed · 30d"
+              value={data.closedRecent}
+              icon="issueDone"
+              hint={`${data.totalClosed.toLocaleString()} closed in total`}
+              lens="open"
+              query="is:closed closed:<30d sort:closed"
+            />
+            <Tile
+              index={5}
               label="Stale"
               value={data.stale}
               icon="clock"

@@ -26,13 +26,21 @@ export const LENS_META: Record<Lens, { label: string; icon: IconName; hint: stri
   created: { label: "Created by me", icon: "edit", hint: "Issues you opened" },
   stale: { label: "Stale", icon: "clock", hint: "Open issues with no activity for a while" },
   snoozed: { label: "Snoozed", icon: "bellOff", hint: "Hidden until their snooze ends" },
-  open: { label: "All open", icon: "issueOpen", hint: "Every open issue across your repos" },
-  closed: { label: "Closed", icon: "issueDone", hint: "Closed issues in the cache" },
-  all: { label: "Everything", icon: "layers", hint: "All cached issues" },
+  open: {
+    label: "All issues",
+    icon: "issueOpen",
+    hint: "Every issue across your repos",
+  },
+  closed: { label: "Closed", icon: "issueDone", hint: "Every closed issue across your repos" },
+  all: {
+    label: "Everything",
+    icon: "layers",
+    hint: "Every issue in every state, including muted repos",
+  },
 };
 
 const PRIMARY: Lens[] = ["inbox", "assigned", "mentioned", "needsReply", "created"];
-const SECONDARY: Lens[] = ["open", "stale", "snoozed", "closed"];
+const SECONDARY: Lens[] = ["open", "stale", "snoozed"];
 
 function Row({
   active,

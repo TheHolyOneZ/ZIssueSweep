@@ -3,7 +3,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import type { Lens } from "@/bindings/Lens";
 
 export type Section = "inbox" | "overview" | "activity" | "repos" | "settings";
-export type GroupBy = "none" | "repo" | "owner" | "label";
+export type GroupBy = "none" | "repo" | "owner" | "label" | "state" | "author";
 export type EditorKind = "labels" | "assignees" | "snooze" | "close" | null;
 
 export interface ReplyState {
@@ -194,6 +194,7 @@ export interface SweepOutcome {
   newComments: number;
   repos: number;
   errors: number;
+  historyLoaded: number;
   message: string | null;
 }
 
@@ -202,7 +203,7 @@ interface SweepState {
   full: boolean;
   done: number;
   total: number;
-  phase: "idle" | "discover" | "sweep" | "finish";
+  phase: "idle" | "discover" | "sweep" | "history" | "finish";
   current: string | null;
   startedAt: number | null;
   wave: number;

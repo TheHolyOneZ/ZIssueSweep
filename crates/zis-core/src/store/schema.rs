@@ -2,7 +2,8 @@ use rusqlite::Connection;
 
 use crate::error::Result;
 
-const MIGRATIONS: &[&str] = &[r#"
+const MIGRATIONS: &[&str] = &[
+    r#"
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -137,7 +138,16 @@ CREATE TRIGGER IF NOT EXISTS issues_au AFTER UPDATE OF title, body_text, last_co
   INSERT INTO issues_fts(rowid, title, body_text, last_comment_text)
   VALUES (new.rowid, new.title, new.body_text, new.last_comment_text);
 END;
-"#];
+"#,
+    r#"
+ALTER TABLE repos ADD COLUMN history_cursor TEXT;
+ALTER TABLE repos ADD COLUMN history_window TEXT;
+ALTER TABLE repos ADD COLUMN history_done_at TEXT;
+ALTER TABLE issues ADD COLUMN mentioned INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS issues_closed_at ON issues(closed_at DESC);
+CREATE INDEX IF NOT EXISTS issues_mentioned ON issues(mentioned);
+"#,
+];
 
 pub fn migrate(conn: &Connection) -> Result<()> {
     let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
@@ -148,4 +158,35 @@ pub fn migrate(conn: &Connection) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrades_a_v1_database_in_place() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(&format!("BEGIN; {} PRAGMA user_version = 1; COMMIT;", MIGRATIONS[0])).unwrap();
+        conn.execute(
+            "INSERT INTO repos (id, owner, name, full_name, url, affiliation, discovered_at) VALUES ('R1', 'o', 'n', 'o/n', 'u', 'owner', 'now')",
+            [],
+        )
+        .unwrap();
+        migrate(&conn).unwrap();
+        let version: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, MIGRATIONS.len() as i64);
+        let window: Option<String> =
+            conn.query_row("SELECT history_window FROM repos WHERE id = 'R1'", [], |r| r.get(0)).unwrap();
+        assert!(window.is_none());
+        conn.execute(
+            "INSERT INTO issues (id, repo_id, number, title, state, url, created_at, updated_at, first_seen_at) VALUES ('I1', 'R1', 1, 't', 'OPEN', 'u', 'a', 'a', 'a')",
+            [],
+        )
+        .unwrap();
+        let mentioned: i64 =
+            conn.query_row("SELECT mentioned FROM issues WHERE id = 'I1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(mentioned, 0);
+        migrate(&conn).unwrap();
+    }
 }

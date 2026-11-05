@@ -2,7 +2,14 @@ import { LayoutGroup, motion } from "motion/react";
 import { type ReactNode, useState } from "react";
 import type { Settings } from "@/bindings/Settings";
 import { api, openExternal } from "@/lib/api";
-import { useAppInfo, useAuth, useSettings, useSettingsUpdate } from "@/lib/queries";
+import {
+  useAppInfo,
+  useAuth,
+  useOverview,
+  useSettings,
+  useSettingsUpdate,
+  useSweepNow,
+} from "@/lib/queries";
 import { toast } from "@/stores/ui";
 import { Avatar, Skeleton } from "@/ui/Bits";
 import { Button } from "@/ui/Button";
@@ -122,6 +129,8 @@ export function SettingsPage() {
   const { data: auth } = useAuth();
   const { data: info } = useAppInfo();
   const update = useSettingsUpdate();
+  const { data: overview } = useOverview();
+  const sweepNow = useSweepNow();
   const [active, setActive] = useState("appearance");
   const [shortcut, setShortcut] = useState<string | null>(null);
   if (!settings) {
@@ -345,6 +354,49 @@ export function SettingsPage() {
                   suffix="d"
                   onChange={(n) => set("staleDays", n)}
                 />
+              </Row>
+              <Row
+                title="Closed issue history"
+                hint={
+                  <>
+                    Also load closed issues so <b>Closed</b> and <b>All</b> show your full history.
+                    It loads a little with every sweep so normal sweeps stay fast.{" "}
+                    {overview
+                      ? `${overview.totalClosed.toLocaleString()} closed issues cached.`
+                      : ""}
+                  </>
+                }
+              >
+                <div className={s.historyControls}>
+                  <Segmented
+                    value={settings.closedHistory as "off" | "90d" | "365d" | "all"}
+                    onChange={(v) => set("closedHistory", v)}
+                    options={[
+                      { value: "off", label: "Off" },
+                      { value: "90d", label: "90 days" },
+                      { value: "365d", label: "1 year" },
+                      { value: "all", label: "All time" },
+                    ]}
+                  />
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="refresh"
+                    disabled={settings.closedHistory === "off"}
+                    onClick={() =>
+                      api.rebuildHistory().then(() => {
+                        sweepNow.mutate(true);
+                        toast({
+                          tone: "neutral",
+                          title: "Rebuilding closed history",
+                          body: "A deep sweep is loading every closed issue again.",
+                        });
+                      })
+                    }
+                  >
+                    Rebuild
+                  </Button>
+                </div>
               </Row>
               <Row
                 title="Repos I contributed to"

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { IssueFilter } from "@/bindings/IssueFilter";
 import type { IssueSummary } from "@/bindings/IssueSummary";
 import { openExternal } from "@/lib/api";
-import { buildFilter, withToken } from "@/lib/filter-lang";
+import { buildFilter, effectiveState, withState, withToken } from "@/lib/filter-lang";
 import {
   useAuth,
   useBulkActions,
@@ -27,6 +27,7 @@ import { EmptyState, SweptClean } from "./Empty";
 import { FilterBar } from "./FilterBar";
 import { type CardHandlers, GroupHeader, IssueCard } from "./IssueCard";
 import { activeFilterCount, QuickFilters } from "./QuickFilters";
+import { StateSwitch } from "./StateSwitch";
 import s from "./Stream.module.css";
 import { SweepingState, SweepStatus } from "./SweepStatus";
 
@@ -38,6 +39,8 @@ const SORTS = [
   { value: "updated", label: "Recently updated" },
   { value: "created", label: "Newest" },
   { value: "oldest", label: "Oldest" },
+  { value: "closed", label: "Recently closed", token: "closed" },
+  { value: "leastUpdated", label: "Least recently updated", token: "least-updated" },
   { value: "comments", label: "Most comments" },
   { value: "reactions", label: "Most reactions" },
   { value: "repo", label: "Repository" },
@@ -49,6 +52,13 @@ function groupRows(items: IssueSummary[], groupBy: GroupBy): Row[] {
   const keyOf = (i: IssueSummary): { key: string; color?: string | null } => {
     if (groupBy === "repo") return { key: i.repoFullName };
     if (groupBy === "owner") return { key: i.repoOwner };
+    if (groupBy === "state")
+      return i.state === "OPEN"
+        ? { key: "Open", color: "3ddc97" }
+        : i.stateReason === "NOT_PLANNED" || i.stateReason === "DUPLICATE"
+          ? { key: "Closed · not planned", color: "8b93a1" }
+          : { key: "Closed · completed", color: "b48cff" };
+    if (groupBy === "author") return { key: i.author?.login ?? "ghost", color: "8b93a1" };
     const first = i.labels[0];
     return first ? { key: first.name, color: first.color } : { key: "No label", color: "555555" };
   };
@@ -72,7 +82,7 @@ function groupRows(items: IssueSummary[], groupBy: GroupBy): Row[] {
       key: `g:${key}`,
       label: key,
       count: g.items.length,
-      color: groupBy === "label" ? g.color : undefined,
+      color: groupBy === "repo" || groupBy === "owner" ? undefined : g.color,
     });
     for (const issue of g.items) rows.push({ kind: "issue", key: issue.id, issue, index: index++ });
   }
@@ -104,6 +114,13 @@ export function Stream({ split }: { split: boolean }) {
   const { data: repos } = useRepos();
   const sweepNow = useSweepNow();
   const sweepRunning = useSweep((st) => st.running);
+  const currentState = effectiveState(lens, query);
+  const timeField: "updated" | "created" | "closed" =
+    filter.sort === "closed"
+      ? "closed"
+      : filter.sort === "created" || filter.sort === "oldest"
+        ? "created"
+        : "updated";
   const filtersOpen = useUi((st) => st.filtersOpen);
   const filterCount = activeFilterCount(query);
   const [menu, setMenu] = useState<{ issue: IssueSummary; point: { x: number; y: number } } | null>(
@@ -325,7 +342,10 @@ export function Stream({ split }: { split: boolean }) {
                 key: o.value,
                 label: o.label,
                 checked: filter.sort === o.value,
-                onSelect: () => useUi.getState().setQuery(withToken(query, "sort", o.value)),
+                onSelect: () =>
+                  useUi
+                    .getState()
+                    .setQuery(withToken(query, "sort", "token" in o ? o.token : o.value)),
               }))}
               trigger={
                 <Button variant="ghost" size="sm" icon="sort">
@@ -347,12 +367,14 @@ export function Stream({ split }: { split: boolean }) {
             <Menu
               placement="bottom-end"
               width={190}
-              items={(["none", "repo", "owner", "label"] as GroupBy[]).map((g) => ({
-                key: g,
-                label: g === "none" ? "No grouping" : `Group by ${g}`,
-                checked: groupBy === g,
-                onSelect: () => useUi.getState().setGroupBy(g),
-              }))}
+              items={(["none", "repo", "owner", "label", "state", "author"] as GroupBy[]).map(
+                (g) => ({
+                  key: g,
+                  label: g === "none" ? "No grouping" : `Group by ${g}`,
+                  checked: groupBy === g,
+                  onSelect: () => useUi.getState().setGroupBy(g),
+                }),
+              )}
               trigger={<IconButton icon="group" label="Group" active={groupBy !== "none"} />}
             />
             {(lens === "inbox" || filter.unreadOnly) && total > 0 && (
@@ -369,7 +391,10 @@ export function Stream({ split }: { split: boolean }) {
             )}
           </div>
         </div>
-        <div className={s.sub}>{subtitle}</div>
+        <div className={s.subRow}>
+          <div className={s.sub}>{subtitle}</div>
+          <StateSwitch />
+        </div>
         <FilterBar />
         <QuickFilters />
         <SweepStatus />
@@ -401,14 +426,25 @@ export function Stream({ split }: { split: boolean }) {
             </SweptClean>
           ) : (
             <EmptyState
-              icon="search"
-              title="No issues match"
+              icon={currentState === "closed" ? "issueDone" : "search"}
+              title={currentState === "all" ? "No issues match" : `No ${currentState} issues match`}
               body={
-                query
-                  ? "Try removing a filter token, or switch to another lens."
-                  : "This lens is empty right now."
+                currentState !== "all"
+                  ? `Only ${currentState} issues are shown here. Switch to All to include ${currentState === "open" ? "closed" : "open"} ones too.`
+                  : query
+                    ? "Try removing a filter token, or switch to another lens."
+                    : "This lens is empty right now."
               }
             >
+              {currentState !== "all" && (
+                <Button
+                  variant="primary"
+                  icon="layers"
+                  onClick={() => useUi.getState().setQuery(withState(query, lens, "all"))}
+                >
+                  Show all states
+                </Button>
+              )}
               {query && (
                 <Button variant="secondary" icon="x" onClick={() => useUi.getState().setQuery("")}>
                   Clear filter
@@ -448,6 +484,7 @@ export function Stream({ split }: { split: boolean }) {
                         leaving={isLeaving(row.issue.id)}
                         handlers={handlers}
                         fresh={freshIds.has(row.issue.id)}
+                        timeField={timeField}
                       />
                     )}
                   </div>

@@ -12,6 +12,7 @@ import type { SweepProgress } from "@/bindings/SweepProgress";
 import type { SweepReport } from "@/bindings/SweepReport";
 import type { Viewer } from "@/bindings/Viewer";
 import type { ApiError, Backend, BackendEvents, SweepStatus } from "../api";
+import { effectiveState, emptyFilter } from "../filter-lang";
 import {
   actor,
   emptyReactions,
@@ -57,6 +58,7 @@ const DEFAULT_SETTINGS: Settings = {
   replyMarkers: true,
   importWindowDays: 14,
   staleDays: 30,
+  closedHistory: "all",
 };
 
 type Listener<T> = (payload: T) => void;
@@ -109,6 +111,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
   ];
   let activity: ActivityEntry[] = [];
   let sweeping = false;
+  const historyPending = new Set<string>();
   let running: Promise<SweepReport> | null = null;
   let lastReport: SweepReport | null = null;
   let nextAt: string | null = iso(Date.now() + 4 * 60000 + 12000);
@@ -192,6 +195,10 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
     };
   };
 
+  const replyOwed = (i: MockIssue) =>
+    i.author.toLowerCase() !== VIEWER.toLowerCase() &&
+    (lastActor(i) ?? "").toLowerCase() !== VIEWER.toLowerCase();
+
   const matchLens = (i: MockIssue, lens: Lens) => {
     const snoozed = isSnoozed(i);
     const kind = unreadKind(i);
@@ -200,33 +207,49 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       case "inbox":
         return (kind === "new" || kind === "comments") && !snoozed;
       case "assigned":
-        return i.state === "OPEN" && !snoozed && i.assignees.some((a) => a.toLowerCase() === me);
+        return !snoozed && i.assignees.some((a) => a.toLowerCase() === me);
       case "mentioned":
         return (
-          i.state === "OPEN" &&
           !snoozed &&
-          (i.body.toLowerCase().includes(`@${me}`) ||
+          (i.mentioned ||
+            i.body.toLowerCase().includes(`@${me}`) ||
             i.lastCommentText.toLowerCase().includes(`@${me}`))
         );
       case "needsReply":
-        return needsReply(i) && !snoozed;
+        return replyOwed(i) && !snoozed;
       case "created":
         return i.author.toLowerCase() === me && !snoozed;
       case "stale":
-        return (
-          i.state === "OPEN" &&
-          !snoozed &&
-          i.updatedAt < iso(Date.now() - settings.staleDays * 86400000)
-        );
+        return !snoozed && i.updatedAt < iso(Date.now() - settings.staleDays * 86400000);
       case "snoozed":
         return snoozed;
       case "open":
-        return i.state === "OPEN" && !snoozed;
-      case "closed":
-        return i.state === "CLOSED";
+        return !snoozed;
       default:
         return true;
     }
+  };
+
+  const daysAgo = (n: number) => iso(Date.now() - n * 86400000);
+  const reasonValue = (r: string) =>
+    ({
+      completed: "COMPLETED",
+      done: "COMPLETED",
+      "not-planned": "NOT_PLANNED",
+      notplanned: "NOT_PLANNED",
+      wontfix: "NOT_PLANNED",
+      duplicate: "DUPLICATE",
+      dup: "DUPLICATE",
+      reopened: "REOPENED",
+    })[r.trim().toLowerCase().replace(/[_ ]/g, "-")];
+  const inRange = (i: MockIssue, r: IssueFilter["ranges"][number]) => {
+    const count =
+      r.field === "comments" ? i.commentCount : r.field === "reactions" ? i.reactionCount : null;
+    if (count !== null) return r.op === "gt" ? count > r.value : count < r.value;
+    const value =
+      r.field === "updated" ? i.updatedAt : r.field === "created" ? i.createdAt : i.closedAt;
+    if (!value) return false;
+    return r.op === "lt" ? value >= daysAgo(r.value) : value < daysAgo(r.value);
   };
 
   const lower = (xs: string[]) =>
@@ -237,6 +260,8 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
   const filtered = (f: IssueFilter) => {
     const repos = lower(f.repos);
     const owners = lower(f.owners);
+    const excludeRepos = lower(f.excludeRepos);
+    const excludeOwners = lower(f.excludeOwners);
     const labels = f.labels.map((l) => l.toLowerCase());
     const excl = f.excludeLabels.map((l) => l.toLowerCase());
     const assignees = lower(f.assignees);
@@ -265,10 +290,27 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       if (notAuthors.length && notAuthors.includes(i.author.toLowerCase())) return false;
       if (notAssignees.length && i.assignees.some((a) => notAssignees.includes(a.toLowerCase())))
         return false;
-      if (f.needsReply && !needsReply(i)) return false;
+      if (f.needsReply && !replyOwed(i)) return false;
       if (f.noComments && i.commentCount > 0) return false;
-      if (f.state === "open" && i.state !== "OPEN") return false;
-      if (f.state === "closed" && i.state !== "CLOSED") return false;
+      const state = effectiveState(f.lens, f.state ? `is:${f.state}` : "");
+      if (state === "open" && i.state !== "OPEN") return false;
+      if (state === "closed" && i.state !== "CLOSED") return false;
+      if (
+        excludeRepos.length &&
+        (excludeRepos.includes(repo.fullName.toLowerCase()) ||
+          excludeRepos.includes(repo.name.toLowerCase()))
+      )
+        return false;
+      if (excludeOwners.length && excludeOwners.includes(repo.owner.toLowerCase())) return false;
+      const reasons = f.reasons.map(reasonValue).filter(Boolean);
+      if (reasons.length && !reasons.includes(i.stateReason ?? "")) return false;
+      if (
+        f.milestones.length &&
+        !f.milestones.some((m) => m.toLowerCase() === (i.milestone ?? "").toLowerCase())
+      )
+        return false;
+      if (f.noMilestone && i.milestone) return false;
+      if (f.ranges.some((r) => !inRange(i, r))) return false;
       if (f.unreadOnly && !["new", "comments"].includes(unreadKind(i))) return false;
       if (f.noAssignee && i.assignees.length) return false;
       if (f.noLabel && i.labels.length) return false;
@@ -291,6 +333,10 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
         (repoById.get(a.repoId)?.fullName ?? "").localeCompare(
           repoById.get(b.repoId)?.fullName ?? "",
         ) || b.updatedAt.localeCompare(a.updatedAt),
+      closed: (a: MockIssue, b: MockIssue) =>
+        (b.closedAt ?? "").localeCompare(a.closedAt ?? "") ||
+        b.updatedAt.localeCompare(a.updatedAt),
+      leastUpdated: (a: MockIssue, b: MockIssue) => a.updatedAt.localeCompare(b.updatedAt),
     };
     return out.sort(by[f.sort]);
   };
@@ -330,6 +376,8 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       ...repo,
       cachedOpen: mine.filter((i) => i.state === "OPEN").length,
       openIssueCount: mine.filter((i) => i.state === "OPEN").length,
+      cachedClosed: mine.filter((i) => i.state === "CLOSED").length,
+      history: historyPending.has(repo.id) ? "pending" : "done",
       unread: mine.filter((i) => !isSnoozed(i) && ["new", "comments"].includes(unreadKind(i)))
         .length,
     };
@@ -414,6 +462,8 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
           excluded: false,
           lastSweptAt: null,
           cachedOpen: 0,
+          cachedClosed: 0,
+          history: "pending",
           unread: 0,
         };
         repos.push(repo);
@@ -435,7 +485,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       }),
     lensCounts: () =>
       later(() =>
-        LENSES.map((lens) => ({ lens, count: filtered({ ...emptyFilterLocal(), lens }).length })),
+        LENSES.map((lens) => ({ lens, count: filtered({ ...emptyFilter(), lens }).length })),
       ),
     facets: () =>
       later(() => {
@@ -468,6 +518,12 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
           authors: list(authors),
           assignees: list(assignees),
           owners: list(owners),
+          milestones: list(
+            issues.reduce((m, i) => {
+              if (i.milestone) m.set(i.milestone, (m.get(i.milestone) ?? 0) + 1);
+              return m;
+            }, new Map<string, number>()),
+          ),
         };
       }, 80),
     getIssue: (id) =>
@@ -744,6 +800,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
           lastCommentText: "",
           seen: { updatedAt: now, commentCount: 0 },
           snoozedUntil: null,
+          mentioned: false,
           reactions: emptyReactions(),
           timeline: [],
         };
@@ -811,6 +868,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
           lastCommentText: "",
           seen: null,
           snoozedUntil: null,
+          mentioned: false,
           reactions: emptyReactions(),
           timeline: [],
         };
@@ -848,8 +906,27 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       }
       const base = activity.length;
       activity = [...events.map((event, idx) => ({ id: base + idx + 1, event })), ...activity];
+      let historyLoaded = 0;
+      if (settings.closedHistory !== "off" && (historyPending.size > 0 || full)) {
+        const pending = full ? active.map((r) => r.id) : [...historyPending];
+        for (let step = 1; step <= 10; step++) {
+          await wait(90);
+          const doneCount = Math.round((pending.length * step) / 10);
+          progress.emit({
+            phase: "history",
+            done: doneCount,
+            total: pending.length,
+            current:
+              repoById.get(pending[Math.min(pending.length - 1, doneCount)] ?? "")?.fullName ??
+              null,
+          });
+        }
+        historyLoaded = issues.filter((i) => i.state === "CLOSED").length;
+        historyPending.clear();
+      }
       progress.emit({ phase: "finish", done: total, total, current: null });
       const report: SweepReport = {
+        historyLoaded,
         startedAt,
         finishedAt: iso(Date.now()),
         full,
@@ -888,6 +965,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
             issuesTouched: 41,
             newIssues: 3,
             newComments: 7,
+            historyLoaded: 0,
             events: [],
             errors: [],
             rateLimit: { remaining: 4912, limit: 5000, resetAt: iso(Date.now() + 2400000) },
@@ -904,7 +982,7 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
     recentActivity: (limit) => later(() => activity.slice(0, limit)),
     overview: () =>
       later(() => {
-        const count = (lens: Lens) => filtered({ ...emptyFilterLocal(), lens }).length;
+        const count = (lens: Lens) => filtered({ ...emptyFilter(), lens }).length;
         const stats = repos
           .map(repoStats)
           .map((r) => ({
@@ -922,18 +1000,24 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
           .filter((r) => r.open > 0)
           .sort((a, b) => b.open - a.open || b.unread - a.unread)
           .slice(0, 12);
-        const days = new Map<string, { opened: number; activity: number }>();
+        const days = new Map<string, { opened: number; closed: number; activity: number }>();
         const since = iso(Date.now() - 181 * 86400000);
         for (const i of issues) {
           if (i.createdAt >= since) {
             const d = i.createdAt.slice(0, 10);
-            const cur = days.get(d) ?? { opened: 0, activity: 0 };
+            const cur = days.get(d) ?? { opened: 0, closed: 0, activity: 0 };
             cur.opened++;
+            days.set(d, cur);
+          }
+          if (i.closedAt && i.closedAt >= since) {
+            const d = i.closedAt.slice(0, 10);
+            const cur = days.get(d) ?? { opened: 0, closed: 0, activity: 0 };
+            cur.closed++;
             days.set(d, cur);
           }
           if (i.updatedAt >= since) {
             const d = i.updatedAt.slice(0, 10);
-            const cur = days.get(d) ?? { opened: 0, activity: 0 };
+            const cur = days.get(d) ?? { opened: 0, closed: 0, activity: 0 };
             cur.activity += 1 + Math.min(3, i.commentCount);
             days.set(d, cur);
           }
@@ -953,6 +1037,10 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
           }));
         return {
           totalOpen: count("open"),
+          totalClosed: count("closed"),
+          closedRecent: issues.filter(
+            (i) => i.state === "CLOSED" && (i.closedAt ?? "") >= daysAgo(30),
+          ).length,
           totalUnread: count("inbox"),
           needsReply: count("needsReply"),
           assigned: count("assigned"),
@@ -970,6 +1058,8 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
     getSettings: () => later(() => settings, 30),
     setSettings: (next) =>
       later(() => {
+        if (next.closedHistory !== settings.closedHistory)
+          for (const r of repos) historyPending.add(r.id);
         settings = next;
         return settings;
       }, 60),
@@ -988,6 +1078,10 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
       later(() => {
         views = views.filter((v) => v.id !== id);
       }),
+    rebuildHistory: () =>
+      later(() => {
+        for (const r of repos) historyPending.add(r.id);
+      }, 80),
     bulkAssignSelf: (ids) =>
       later(() => {
         let done = 0;
@@ -1042,27 +1136,4 @@ export function createMockBackend(): { backend: Backend; events: BackendEvents }
     onScheduled: scheduled.on,
   };
   return { backend, events };
-}
-
-function emptyFilterLocal(): IssueFilter {
-  return {
-    lens: "inbox",
-    repos: [],
-    owners: [],
-    labels: [],
-    excludeLabels: [],
-    assignees: [],
-    excludeAssignees: [],
-    authors: [],
-    excludeAuthors: [],
-    state: null,
-    unreadOnly: false,
-    needsReply: false,
-    noAssignee: false,
-    noLabel: false,
-    noComments: false,
-    text: null,
-    sort: "updated",
-    includeMuted: false,
-  };
 }

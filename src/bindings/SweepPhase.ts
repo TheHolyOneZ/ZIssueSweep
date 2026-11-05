@@ -1,1 +1,1 @@
-export type SweepPhase = "discover" | "sweep" | "finish";
+export type SweepPhase = "discover" | "sweep" | "history" | "finish";

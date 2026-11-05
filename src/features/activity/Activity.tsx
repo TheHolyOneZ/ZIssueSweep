@@ -21,12 +21,15 @@ const META: Record<string, { icon: IconName; verb: string }> = {
 
 export function ActivityPage() {
   const { data, isLoading } = useActivity();
-  const [filter, setFilter] = useState<"all" | "issues" | "comments" | "mentions">("all");
+  const [filter, setFilter] = useState<"all" | "issues" | "comments" | "closed" | "mentions">(
+    "all",
+  );
   const sweepNow = useSweepNow();
   const groups = useMemo(() => {
     const list = (data ?? []).filter((e) => {
       if (filter === "issues") return e.event.kind === "newIssue";
       if (filter === "comments") return e.event.kind === "newComment";
+      if (filter === "closed") return e.event.kind === "closed" || e.event.kind === "reopened";
       if (filter === "mentions") return e.event.mentionsViewer;
       return true;
     });
@@ -56,6 +59,7 @@ export function ActivityPage() {
               { value: "all", label: "All" },
               { value: "issues", label: "Issues" },
               { value: "comments", label: "Replies" },
+              { value: "closed", label: "Closed" },
               { value: "mentions", label: "Mentions", icon: "at" },
             ]}
           />

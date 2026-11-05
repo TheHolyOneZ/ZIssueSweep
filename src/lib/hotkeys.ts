@@ -120,3 +120,29 @@ export const SHORTCUTS: { group: string; items: { keys: string; label: string }[
     ],
   },
 ];
+
+export const FILTER_SYNTAX: { token: string; meaning: string }[] = [
+  {
+    token: "is:open · is:closed · is:all",
+    meaning: "Issue state. Lists start on open; All shows both",
+  },
+  { token: "is:unread · is:needs-reply", meaning: "Unread, or the last word is not yours" },
+  { token: "repo:name · -repo:name", meaning: "Only or never this repository" },
+  { token: "owner:org · -owner:org", meaning: "Only or never this owner" },
+  { token: "label:bug · -label:wontfix", meaning: "With or without a label" },
+  { token: "assignee:@me · -assignee:@me", meaning: "Assigned or not assigned to someone" },
+  { token: "author:@me · -author:@me", meaning: "Opened or not opened by someone" },
+  { token: "no:label · no:assignee · no:comment · no:milestone", meaning: "Missing a field" },
+  { token: "reason:completed · reason:not-planned", meaning: "Why a closed issue was closed" },
+  { token: "milestone:v2.0", meaning: "In a milestone" },
+  {
+    token: "updated:<7d · created:>30d · closed:<1m",
+    meaning: "Recent (<) or older (>) than d, w, m or y",
+  },
+  { token: "comments:>5 · reactions:>2", meaning: "Busy or popular issues" },
+  {
+    token: "sort:updated · created · oldest · closed · least-updated · comments · reactions",
+    meaning: "Ordering",
+  },
+  { token: "#123 or any words", meaning: "Issue number or full-text search" },
+];

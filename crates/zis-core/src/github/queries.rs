@@ -87,7 +87,7 @@ pub struct SweepTarget<'a> {
     pub alias: String,
     pub repo_id: &'a str,
     pub since: Option<&'a str>,
-    pub open_only: bool,
+    pub states: Option<&'a str>,
     pub after: Option<&'a str>,
 }
 
@@ -100,8 +100,8 @@ pub fn sweep_batch(targets: &[SweepTarget<'_>], page_size: u32) -> String {
             format!("first: {page_size}"),
             "orderBy: { field: UPDATED_AT, direction: DESC }".to_string(),
         ];
-        if target.open_only {
-            args.push("states: [OPEN]".into());
+        if let Some(states) = target.states {
+            args.push(format!("states: [{states}]"));
         }
         if let Some(since) = target.since {
             args.push(format!("filterBy: {{ since: {} }}", quote(since)));
@@ -334,14 +334,14 @@ mod tests {
                 alias: "r0".into(),
                 repo_id: "R_1",
                 since: Some("2026-01-01T00:00:00Z"),
-                open_only: false,
+                states: None,
                 after: None,
             },
             SweepTarget {
                 alias: "r1".into(),
                 repo_id: "R_\"2",
                 since: None,
-                open_only: true,
+                states: Some("OPEN"),
                 after: Some("abc"),
             },
         ];

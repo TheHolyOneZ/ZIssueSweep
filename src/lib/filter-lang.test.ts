@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   activeFragment,
   buildFilter,
+  effectiveState,
   parseQuery,
+  parseRange,
   toggleToken,
   tokenActive,
   tokenize,
   withoutToken,
+  withState,
   withToken,
 } from "./filter-lang";
 
@@ -50,6 +53,41 @@ describe("filter language", () => {
     expect(q).toBe("");
     q = toggleToken("crash no:label", "no", "label");
     expect(q).toBe("crash");
+  });
+
+  it("understands state aliases and lens defaults", () => {
+    expect(parseQuery("is:all").filter.state).toBe("all");
+    expect(parseQuery("is:any").filter.state).toBe("all");
+    expect(parseQuery("is:open_closed").filter.state).toBe("all");
+    expect(effectiveState("assigned", "")).toBe("open");
+    expect(effectiveState("inbox", "")).toBe("all");
+    expect(effectiveState("assigned", "is:closed")).toBe("closed");
+    expect(withState("label:bug", "open", "closed")).toBe("label:bug is:closed");
+    expect(withState("label:bug is:closed", "open", "open")).toBe("label:bug");
+    expect(withState("is:open label:bug", "inbox", "all")).toBe("label:bug");
+    expect(withState("is:unread is:closed", "open", "all")).toBe("is:unread is:all");
+  });
+
+  it("parses exclusions, reasons, milestones and ranges", () => {
+    const { filter } = parseQuery(
+      '-repo:zed/app -owner:acme reason:not-planned milestone:"v2 beta" no:milestone updated:<7d created:>2w closed:<1m comments:>5 reactions:>2 sort:least-updated',
+    );
+    expect(filter.excludeRepos).toEqual(["zed/app"]);
+    expect(filter.excludeOwners).toEqual(["acme"]);
+    expect(filter.reasons).toEqual(["not-planned"]);
+    expect(filter.milestones).toEqual(["v2 beta"]);
+    expect(filter.noMilestone).toBe(true);
+    expect(filter.sort).toBe("leastUpdated");
+    expect(filter.ranges).toEqual([
+      { field: "updated", op: "lt", value: 7 },
+      { field: "created", op: "gt", value: 14 },
+      { field: "closed", op: "lt", value: 30 },
+      { field: "comments", op: "gt", value: 5 },
+      { field: "reactions", op: "gt", value: 2 },
+    ]);
+    expect(parseRange("updated", "<1y")).toEqual({ field: "updated", op: "lt", value: 365 });
+    expect(parseRange("updated", "soon")).toBeNull();
+    expect(buildFilter({ lens: "all" }, "sort:closed").sort).toBe("closed");
   });
 
   it("treats unknown keys as text", () => {

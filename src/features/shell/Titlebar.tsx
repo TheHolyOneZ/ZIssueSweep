@@ -29,7 +29,7 @@ function SweepControl() {
   const intervalMs = (settings?.sweepIntervalMin ?? 5) * 60000;
   const nextAt = status?.nextAt ? new Date(status.nextAt).getTime() : null;
   const remaining = nextAt ? Math.max(0, nextAt - now) : 0;
-  const known = sweep.phase === "sweep" && sweep.total > 0;
+  const known = (sweep.phase === "sweep" || sweep.phase === "history") && sweep.total > 0;
   const fraction = sweep.running
     ? known
       ? sweep.done / sweep.total
@@ -43,7 +43,11 @@ function SweepControl() {
   let main = "Not swept yet";
   let sub = "";
   if (sweep.running) {
-    main = known ? `Sweeping ${sweep.done}/${sweep.total}` : "Finding repos…";
+    main = !known
+      ? "Finding repos…"
+      : sweep.phase === "history"
+        ? `Closed history ${sweep.done}/${sweep.total}`
+        : `Sweeping ${sweep.done}/${sweep.total}`;
     sub = sweep.current ?? "";
   } else {
     if (status?.last?.finishedAt)

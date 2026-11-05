@@ -66,6 +66,8 @@ const CHIPS: Chip[] = [
     value: "needs-reply",
     hideIn: ["needsReply"],
   },
+  { id: "this-week", label: "This week", icon: "calendar", key: "updated", value: "<7d" },
+  { id: "popular", label: "Popular", icon: "flame", key: "reactions", value: ">2" },
   {
     id: "not-by-me",
     label: "Not opened by me",
@@ -287,6 +289,21 @@ export function QuickFilters() {
               query={query}
               onChange={setQuery}
             />
+            {(facets?.milestones.length ?? 0) > 0 && (
+              <PickerChip
+                label="Milestone"
+                icon="milestone"
+                queryKey="milestone"
+                items={(facets?.milestones ?? []).map((f) => ({
+                  value: f.value,
+                  count: f.count,
+                  node: <span>{f.value}</span>,
+                }))}
+                canExclude={false}
+                query={query}
+                onChange={setQuery}
+              />
+            )}
             {anyToken && (
               <button
                 type="button"

@@ -607,7 +607,11 @@ export function useSweepEvents() {
           startedAt: useSweep.getState().startedAt ?? Date.now(),
         });
         const now = Date.now();
-        if (p.phase === "sweep" && p.done > 0 && now - lastRefresh > 2500) {
+        if (
+          (p.phase === "sweep" || p.phase === "history") &&
+          p.done > 0 &&
+          now - lastRefresh > 2500
+        ) {
           lastRefresh = now;
           refreshLists(client);
         }
@@ -625,6 +629,7 @@ export function useSweepEvents() {
             newComments: report.newComments,
             repos: report.reposSwept,
             errors: report.errors.length,
+            historyLoaded: report.historyLoaded,
             message: report.errors[0] ?? null,
           },
         });
@@ -658,6 +663,7 @@ export function useSweepEvents() {
             newComments: 0,
             repos: 0,
             errors: 1,
+            historyLoaded: 0,
             message: e.message,
           },
         });

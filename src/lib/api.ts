@@ -109,6 +109,7 @@ export interface Backend {
   bulkAssignSelf(ids: string[]): Promise<BulkResult>;
   bulkAddLabel(ids: string[], name: string): Promise<BulkResult>;
   bulkClose(ids: string[], reason: CloseReason): Promise<BulkResult>;
+  rebuildHistory(): Promise<void>;
 }
 
 export interface BackendEvents {
@@ -186,6 +187,7 @@ async function tauriBackend(): Promise<{ backend: Backend; events: BackendEvents
     bulkAssignSelf: (ids) => call<BulkResult>("bulk_assign_self")({ ids }),
     bulkAddLabel: (ids, name) => call<BulkResult>("bulk_add_label")({ ids, name }),
     bulkClose: (ids, reason) => call<BulkResult>("bulk_close")({ ids, reason }),
+    rebuildHistory: () => call<void>("rebuild_history")(),
   };
   const sub =
     <T>(name: string) =>

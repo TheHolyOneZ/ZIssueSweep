@@ -28,7 +28,8 @@ GitHub only tells you about new issues by email. The home feed does not show the
 - Honors GitHub rate limits and secondary limits, retries transient failures, and keeps working when a repo disappears.
 
 **Triage**
-- Inbox of new issues and new replies, plus lenses for *Assigned to me*, *Mentioned*, *Needs reply*, *Created by me*, *Stale*, *Snoozed*, *All open* and *Closed*.
+- Inbox of new issues and new replies, plus lenses for *Assigned to me*, *Mentioned*, *Needs reply*, *Created by me*, *Stale*, *Snoozed* and *All issues*, each with an Open / Closed / All switch.
+- Full closed-issue history, loaded quietly in the background, so you can search everything you ever had.
 - A filter language with autocomplete: `repo:` `owner:` `label:` `-label:` `assignee:@me` `author:` `is:unread|open|closed` `no:assignee|label` `sort:` plus full-text search. Save any filter as a view.
 - Swipe a card right to sweep it, left to snooze it. Bulk-select with `X` or Shift-click.
 - Every repo gets its own signature color, so you always see where an issue lives.
@@ -100,6 +101,29 @@ The first sweep imports open issues. Anything updated within the import window (
 | `G` then `I` `O` `A` `R` `S` | Go to inbox, overview, activity, repositories, settings |
 | `[` | Toggle sidebar |
 | `?` | Show all shortcuts |
+
+## Filter syntax
+
+Every list has an **Open / Closed / All** switch, and the filter bar understands these tokens:
+
+| Token | Meaning |
+| --- | --- |
+| `is:open` · `is:closed` · `is:all` | Issue state. Lists start on open; `is:all` shows every issue you ever had |
+| `is:unread` · `is:needs-reply` | Unread, or the last word is not yours |
+| `repo:name` · `-repo:name` | Only or never this repository |
+| `owner:org` · `-owner:org` | Only or never this owner |
+| `label:bug` · `-label:wontfix` | With or without a label |
+| `assignee:@me` · `-assignee:@me` | Assigned or not assigned to someone |
+| `author:@me` · `-author:@me` | Opened or not opened by someone |
+| `no:label` · `no:assignee` · `no:comment` · `no:milestone` | Missing a field |
+| `reason:completed` · `reason:not-planned` · `reason:duplicate` | Why a closed issue was closed |
+| `milestone:v2.0` | In a milestone |
+| `updated:<7d` · `created:>30d` · `closed:<1m` | Recent (`<`) or older (`>`), in `d`, `w`, `m` or `y` |
+| `comments:>5` · `reactions:>2` | Busy or popular issues |
+| `sort:updated` · `created` · `oldest` · `closed` · `least-updated` · `comments` · `reactions` · `repo` | Ordering |
+| `#123` or any words | Issue number or full-text search |
+
+Closed issues are loaded in the background as **closed history** (Settings → Sweeping). By default every closed issue is kept, so `is:all` really is everything; you can limit it to 90 days or a year, or turn it off.
 
 ## How it works
 

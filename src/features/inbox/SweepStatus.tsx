@@ -68,7 +68,10 @@ export function SweepStatus() {
     return () => clearTimeout(t);
   }, [outcome]);
 
-  const fraction = sweep.phase === "sweep" && sweep.total > 0 ? sweep.done / sweep.total : null;
+  const fraction =
+    (sweep.phase === "sweep" || sweep.phase === "history") && sweep.total > 0
+      ? sweep.done / sweep.total
+      : null;
   const visible = sweep.running || showOutcome;
 
   return (
@@ -90,6 +93,10 @@ export function SweepStatus() {
               <span className={s.title}>
                 {sweep.phase === "discover" || !sweep.total ? (
                   "Finding your repositories…"
+                ) : sweep.phase === "history" ? (
+                  <>
+                    Loading closed history · <b>{sweep.done}</b> of <b>{sweep.total}</b> repos
+                  </>
                 ) : (
                   <>
                     Sweeping <b>{sweep.done}</b> of <b>{sweep.total}</b> repos
@@ -111,6 +118,9 @@ export function SweepStatus() {
               <span className={s.title}>Sweep finished</span>
               <span className={s.detail}>
                 {summary(outcome.newIssues, outcome.newComments)} · {outcome.repos} repos
+                {outcome.historyLoaded
+                  ? ` · ${outcome.historyLoaded.toLocaleString()} closed issues loaded`
+                  : ""}
                 {outcome.errors ? ` · ${outcome.errors} failed: ${outcome.message ?? ""}` : ""}
               </span>
               <span className={s.side}>
@@ -157,7 +167,10 @@ export function SweepStatus() {
 
 export function SweepingState() {
   const sweep = useSweep();
-  const fraction = sweep.phase === "sweep" && sweep.total > 0 ? sweep.done / sweep.total : null;
+  const fraction =
+    (sweep.phase === "sweep" || sweep.phase === "history") && sweep.total > 0
+      ? sweep.done / sweep.total
+      : null;
   const r = 30;
   const c = 2 * Math.PI * r;
   return (

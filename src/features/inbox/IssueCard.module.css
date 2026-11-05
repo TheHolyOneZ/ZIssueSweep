@@ -319,3 +319,34 @@
   color: var(--text-3);
   font-weight: 500;
 }
+
+.card[data-closed="true"] .title {
+  color: var(--text-2);
+}
+
+.card[data-closed="true"][data-unread="true"] .title {
+  color: var(--text-1);
+}
+
+.card[data-closed="true"] .stripe {
+  opacity: 0.25;
+}
+
+.reason {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-family: var(--font-ui);
+  font-size: 10.5px;
+  font-weight: 650;
+  color: var(--done);
+  background: var(--done-soft);
+}
+
+.reason[data-reason="NOT_PLANNED"],
+.reason[data-reason="DUPLICATE"] {
+  color: var(--muted-state);
+  background: var(--muted-state-soft);
+}

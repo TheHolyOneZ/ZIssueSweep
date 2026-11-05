@@ -98,7 +98,7 @@ export function EmptyState({
           {title}
         </h3>
         <p className={s.body}>{body}</p>
-        {children}
+        <div className={s.actions}>{children}</div>
       </motion.div>
     </div>
   );

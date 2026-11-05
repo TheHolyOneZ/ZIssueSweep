@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import type { Repo } from "@/bindings/Repo";
 import { api, errorMessage, openExternal } from "@/lib/api";
-import { qk, refreshLists, useRepoFlags, useRepos } from "@/lib/queries";
+import { qk, refreshLists, useRepoFlags, useRepos, useSettings } from "@/lib/queries";
 import { ago } from "@/lib/time";
 import { toast, useUi } from "@/stores/ui";
 import { RepoDot, Skeleton } from "@/ui/Bits";
@@ -17,6 +17,8 @@ type Scope = "all" | "owner" | "member" | "contributor" | "muted" | "excluded";
 export function ReposPage() {
   const { data: repos, isLoading } = useRepos();
   const flags = useRepoFlags();
+  const { data: settings } = useSettings();
+  const historyOff = settings?.closedHistory === "off";
   const client = useQueryClient();
   const [q, setQ] = useState("");
   const [scope, setScope] = useState<Scope>("all");
@@ -101,8 +103,14 @@ export function ReposPage() {
       </div>
       <span className={s.aff}>{r.affiliation}</span>
       <span className={s.num}>{r.cachedOpen}</span>
+      <span className={`${s.num} ${s.closedNum}`}>{r.cachedClosed}</span>
       <span className={`${s.num} ${r.unread ? s.unread : ""}`}>{r.unread || "—"}</span>
-      <span className={s.swept}>{r.lastSweptAt ? `${ago(r.lastSweptAt)} ago` : "never"}</span>
+      <span className={s.swept}>
+        {r.lastSweptAt ? `${ago(r.lastSweptAt)} ago` : "never"}
+        <span className={s.history} data-state={historyOff ? "off" : r.history}>
+          {historyOff ? "history off" : r.history === "done" ? "history ✓" : "history loading"}
+        </span>
+      </span>
       <div className={s.controls}>
         <IconButton
           small
@@ -192,6 +200,7 @@ export function ReposPage() {
             <span>Repository</span>
             <span>Role</span>
             <span>Open</span>
+            <span>Closed</span>
             <span>Unread</span>
             <span>Swept</span>
             <span style={{ textAlign: "right" }}>Sweep</span>

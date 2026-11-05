@@ -7,8 +7,8 @@ use crate::error::{Error, Result};
 use crate::github::types::GqlIssue;
 use crate::models::{
     ActivityEntry, Actor, DayCount, Facet, Facets, IssueDetail, IssueFilter, IssuePage, IssueRef,
-    IssueSummary, Label, Lens, LensCount, Overview, RepoStat, SortKey, SweepEvent, SweepEventKind,
-    UnreadKind,
+    IssueSummary, Label, Lens, LensCount, Overview, RangeField, RangeOp, RepoStat, SortKey, SweepEvent,
+    SweepEventKind, UnreadKind,
 };
 
 #[derive(Debug, Clone, PartialEq)]
@@ -89,6 +89,7 @@ fn truncate(text: &str, max: usize) -> String {
 pub struct ApplyContext<'a> {
     pub viewer: &'a str,
     pub import: bool,
+    pub quiet: bool,
     pub import_cutoff: &'a str,
     pub now: &'a str,
 }
@@ -189,6 +190,15 @@ pub(crate) fn apply_issue(
         })
         .optional()?;
     upsert_issue(tx, rec, ctx.now)?;
+    if mentions(&rec.body_text, ctx.viewer) || mentions(&rec.last_comment_text, ctx.viewer) {
+        tx.execute("UPDATE issues SET mentioned = 1 WHERE id = ?1", params![rec.id])?;
+    }
+    if ctx.quiet {
+        if existing.is_none() {
+            mark_seen_tx(tx, &rec.id, ctx.now)?;
+        }
+        return Ok(Vec::new());
+    }
 
     let viewer_last = rec.last_actor().is_some_and(|a| a.eq_ignore_ascii_case(ctx.viewer));
     let event = |kind: SweepEventKind, actor: Option<String>, at: String, text: &str| SweepEvent {
@@ -346,10 +356,33 @@ fn lower_list(values: &[String], viewer: &str) -> Vec<Value> {
         .collect()
 }
 
-fn needs_reply_sql(a: &str, b: &str) -> String {
+fn reply_owed_sql(a: &str, b: &str) -> String {
     format!(
-        "(i.state = 'OPEN' AND lower(COALESCE(i.author_login, '')) != {a} AND lower(CASE WHEN i.comment_count > 0 THEN COALESCE(i.last_comment_author, '') ELSE COALESCE(i.author_login, '') END) != {b})"
+        "(lower(COALESCE(i.author_login, '')) != {a} AND lower(CASE WHEN i.comment_count > 0 THEN COALESCE(i.last_comment_author, '') ELSE COALESCE(i.author_login, '') END) != {b})"
     )
+}
+
+fn needs_reply_sql(a: &str, b: &str) -> String {
+    format!("(i.state = 'OPEN' AND {})", reply_owed_sql(a, b))
+}
+
+pub fn effective_state(filter: &IssueFilter) -> &'static str {
+    match filter.state.as_deref().map(str::to_lowercase).as_deref() {
+        Some("open") => "open",
+        Some("closed") => "closed",
+        Some("all" | "any" | "open-closed") => "all",
+        _ => filter.lens.default_state(),
+    }
+}
+
+fn reason_value(reason: &str) -> Option<&'static str> {
+    match reason.trim().to_lowercase().replace(['_', ' '], "-").as_str() {
+        "completed" | "done" => Some("COMPLETED"),
+        "not-planned" | "notplanned" | "wontfix" => Some("NOT_PLANNED"),
+        "duplicate" | "dup" => Some("DUPLICATE"),
+        "reopened" => Some("REOPENED"),
+        _ => None,
+    }
 }
 
 pub fn fts_query(input: &str) -> Option<String> {
@@ -369,29 +402,33 @@ fn build_where(filter: &IssueFilter, viewer: &str, stale_days: u32) -> Where {
     match filter.lens {
         Lens::Inbox => w.add(format!("{UNREAD_SQL} AND sn.issue_id IS NULL"), []),
         Lens::Assigned => w.add(
-            "i.state = 'OPEN' AND sn.issue_id IS NULL AND EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND lower(a.login) = ?)",
+            "sn.issue_id IS NULL AND EXISTS (SELECT 1 FROM issue_assignees a WHERE a.issue_id = i.id AND lower(a.login) = ?)",
             [text(&viewer_lc)],
         ),
         Lens::Mentioned => {
             let needle = format!("@{viewer_lc}");
             w.add(
-                "i.state = 'OPEN' AND sn.issue_id IS NULL AND (instr(lower(i.body_text), ?) > 0 OR instr(lower(i.last_comment_text), ?) > 0)",
+                "sn.issue_id IS NULL AND (i.mentioned = 1 OR instr(lower(i.body_text), ?) > 0 OR instr(lower(i.last_comment_text), ?) > 0)",
                 [text(&needle), text(&needle)],
             )
         }
         Lens::NeedsReply => w.add(
-            format!("{} AND sn.issue_id IS NULL", needs_reply_sql("?", "?")),
+            format!("{} AND sn.issue_id IS NULL", reply_owed_sql("?", "?")),
             [text(&viewer_lc), text(&viewer_lc)],
         ),
         Lens::Created => w.add("lower(COALESCE(i.author_login, '')) = ? AND sn.issue_id IS NULL", [text(&viewer_lc)]),
         Lens::Stale => w.add(
-            "i.state = 'OPEN' AND sn.issue_id IS NULL AND i.updated_at < ?",
+            "sn.issue_id IS NULL AND i.updated_at < ?",
             [text(&iso_days_ago(i64::from(stale_days.max(1))))],
         ),
         Lens::Snoozed => w.add("sn.issue_id IS NOT NULL", []),
-        Lens::Open => w.add("i.state = 'OPEN' AND sn.issue_id IS NULL", []),
-        Lens::Closed => w.add("i.state = 'CLOSED'", []),
-        Lens::All => {}
+        Lens::Open => w.add("sn.issue_id IS NULL", []),
+        Lens::Closed | Lens::All => {}
+    }
+    match effective_state(filter) {
+        "open" => w.add("i.state = 'OPEN'", []),
+        "closed" => w.add("i.state = 'CLOSED'", []),
+        _ => {}
     }
     if !filter.include_muted && filter.repos.is_empty() && filter.lens != Lens::All {
         w.add("r.muted = 0", []);
@@ -403,9 +440,52 @@ fn build_where(filter: &IssueFilter, viewer: &str, stale_days: u32) -> Where {
         params.extend(list);
         w.add(format!("(lower(r.full_name) IN ({ph}) OR lower(r.name) IN ({ph}))"), params);
     }
+    if !filter.exclude_repos.is_empty() {
+        let list = lower_list(&filter.exclude_repos, viewer);
+        let ph = placeholders(list.len());
+        let mut params = list.clone();
+        params.extend(list);
+        w.add(format!("(lower(r.full_name) NOT IN ({ph}) AND lower(r.name) NOT IN ({ph}))"), params);
+    }
     if !filter.owners.is_empty() {
         let list = lower_list(&filter.owners, viewer);
         w.add(format!("lower(r.owner) IN ({})", placeholders(list.len())), list);
+    }
+    if !filter.exclude_owners.is_empty() {
+        let list = lower_list(&filter.exclude_owners, viewer);
+        w.add(format!("lower(r.owner) NOT IN ({})", placeholders(list.len())), list);
+    }
+    let reasons: Vec<Value> =
+        filter.reasons.iter().filter_map(|r| reason_value(r)).map(|r| Value::Text(r.to_string())).collect();
+    if !reasons.is_empty() {
+        w.add(format!("i.state_reason IN ({})", placeholders(reasons.len())), reasons);
+    }
+    if !filter.milestones.is_empty() {
+        let list: Vec<Value> =
+            filter.milestones.iter().map(|m| Value::Text(m.trim().to_lowercase())).collect();
+        w.add(format!("lower(COALESCE(i.milestone, '')) IN ({})", placeholders(list.len())), list);
+    }
+    if filter.no_milestone {
+        w.add("(i.milestone IS NULL OR i.milestone = '')", []);
+    }
+    for range in &filter.ranges {
+        let column = match range.field {
+            RangeField::Updated => "i.updated_at",
+            RangeField::Created => "i.created_at",
+            RangeField::Closed => "i.closed_at",
+            RangeField::Comments => "i.comment_count",
+            RangeField::Reactions => "i.reaction_count",
+        };
+        match (range.field, range.op) {
+            (RangeField::Comments | RangeField::Reactions, RangeOp::Gt) => {
+                w.add(format!("{column} > ?"), [Value::Integer(range.value)])
+            }
+            (RangeField::Comments | RangeField::Reactions, RangeOp::Lt) => {
+                w.add(format!("{column} < ?"), [Value::Integer(range.value)])
+            }
+            (_, RangeOp::Lt) => w.add(format!("{column} >= ?"), [text(&iso_days_ago(range.value.max(0)))]),
+            (_, RangeOp::Gt) => w.add(format!("{column} < ?"), [text(&iso_days_ago(range.value.max(0)))]),
+        }
     }
     for label in &filter.labels {
         w.add(
@@ -448,17 +528,10 @@ fn build_where(filter: &IssueFilter, viewer: &str, stale_days: u32) -> Where {
         w.add(format!("lower(COALESCE(i.author_login, '')) NOT IN ({})", placeholders(list.len())), list);
     }
     if filter.needs_reply {
-        w.add(needs_reply_sql("?", "?"), [text(&viewer_lc), text(&viewer_lc)]);
+        w.add(reply_owed_sql("?", "?"), [text(&viewer_lc), text(&viewer_lc)]);
     }
     if filter.no_comments {
         w.add("i.comment_count = 0", []);
-    }
-    if let Some(state) = filter.state.as_deref() {
-        match state.to_lowercase().as_str() {
-            "open" => w.add("i.state = 'OPEN'", []),
-            "closed" => w.add("i.state = 'CLOSED'", []),
-            _ => {}
-        }
     }
     if filter.unread_only {
         w.add(UNREAD_SQL, []);
@@ -494,6 +567,8 @@ fn order_by(sort: SortKey) -> &'static str {
         SortKey::Comments => "ORDER BY i.comment_count DESC, i.updated_at DESC",
         SortKey::Reactions => "ORDER BY i.reaction_count DESC, i.updated_at DESC",
         SortKey::Repo => "ORDER BY lower(r.full_name) ASC, i.updated_at DESC",
+        SortKey::Closed => "ORDER BY i.closed_at IS NULL, i.closed_at DESC, i.updated_at DESC",
+        SortKey::LeastUpdated => "ORDER BY i.updated_at ASC",
     }
 }
 
@@ -814,6 +889,9 @@ impl Store {
                 owners: collect(
                     "SELECT owner, NULL, COUNT(*) FROM repos WHERE present = 1 GROUP BY lower(owner) ORDER BY COUNT(*) DESC",
                 )?,
+                milestones: collect(
+                    "SELECT milestone, NULL, COUNT(*) FROM issues WHERE milestone IS NOT NULL AND milestone != '' GROUP BY lower(milestone) ORDER BY COUNT(*) DESC LIMIT 100",
+                )?,
             })
         })
     }
@@ -830,6 +908,11 @@ impl Store {
             let repos_with_issues: i64 = conn.query_row(
                 "SELECT COUNT(DISTINCT repo_id) FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.state = 'OPEN' AND r.present = 1 AND r.excluded = 0",
                 [],
+                |r| r.get(0),
+            )?;
+            let closed_recent: i64 = conn.query_row(
+                "SELECT COUNT(*) FROM issues i JOIN repos r ON r.id = i.repo_id WHERE i.state = 'CLOSED' AND i.closed_at >= ?1 AND r.present = 1 AND r.excluded = 0",
+                params![iso_days_ago(30)],
                 |r| r.get(0),
             )?;
             let mut stmt = conn.prepare(&format!(
@@ -862,16 +945,18 @@ impl Store {
 
             let mut days_stmt = conn.prepare(
                 "WITH opened AS (SELECT substr(created_at, 1, 10) d, COUNT(*) c FROM issues WHERE created_at >= ?1 GROUP BY d),
+                      closed AS (SELECT substr(closed_at, 1, 10) d, COUNT(*) c FROM issues WHERE closed_at >= ?1 GROUP BY d),
                       act AS (SELECT substr(at, 1, 10) d, COUNT(*) c FROM events WHERE at >= ?1 GROUP BY d),
                       upd AS (SELECT substr(updated_at, 1, 10) d, COUNT(*) c FROM issues WHERE updated_at >= ?1 GROUP BY d),
-                      days AS (SELECT d FROM opened UNION SELECT d FROM act UNION SELECT d FROM upd)
-                 SELECT days.d, COALESCE(opened.c, 0), COALESCE(act.c, 0) + COALESCE(upd.c, 0)
-                 FROM days LEFT JOIN opened ON opened.d = days.d LEFT JOIN act ON act.d = days.d LEFT JOIN upd ON upd.d = days.d
+                      days AS (SELECT d FROM opened UNION SELECT d FROM closed UNION SELECT d FROM act UNION SELECT d FROM upd)
+                 SELECT days.d, COALESCE(opened.c, 0), COALESCE(closed.c, 0), COALESCE(act.c, 0) + COALESCE(upd.c, 0)
+                 FROM days LEFT JOIN opened ON opened.d = days.d LEFT JOIN closed ON closed.d = days.d
+                   LEFT JOIN act ON act.d = days.d LEFT JOIN upd ON upd.d = days.d
                  ORDER BY days.d",
             )?;
             let days = days_stmt
                 .query_map(params![since], |row| {
-                    Ok(DayCount { day: row.get(0)?, opened: row.get(1)?, activity: row.get(2)? })
+                    Ok(DayCount { day: row.get(0)?, opened: row.get(1)?, closed: row.get(2)?, activity: row.get(3)? })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
 
@@ -897,6 +982,8 @@ impl Store {
 
             Ok(Overview {
                 total_open: count(Lens::Open),
+                total_closed: count(Lens::Closed),
+                closed_recent,
                 total_unread: count(Lens::Inbox),
                 needs_reply: count(Lens::NeedsReply),
                 assigned: count(Lens::Assigned),

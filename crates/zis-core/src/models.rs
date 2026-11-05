@@ -104,7 +104,9 @@ pub struct Repo {
     pub excluded: bool,
     pub last_swept_at: Option<String>,
     pub cached_open: i64,
+    pub cached_closed: i64,
     pub unread: i64,
+    pub history: String,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS, PartialEq, Eq)]
@@ -338,6 +340,14 @@ impl Lens {
         Self::Closed,
         Self::All,
     ];
+
+    pub fn default_state(self) -> &'static str {
+        match self {
+            Self::Inbox | Self::Snoozed | Self::All => "all",
+            Self::Closed => "closed",
+            _ => "open",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, TS, PartialEq, Eq, Default)]
@@ -351,6 +361,36 @@ pub enum SortKey {
     Comments,
     Reactions,
     Repo,
+    Closed,
+    LeastUpdated,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RangeField {
+    Updated,
+    Created,
+    Closed,
+    Comments,
+    Reactions,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum RangeOp {
+    Gt,
+    Lt,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RangeFilter {
+    pub field: RangeField,
+    pub op: RangeOp,
+    pub value: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Default)]
@@ -359,7 +399,9 @@ pub enum SortKey {
 pub struct IssueFilter {
     pub lens: Lens,
     pub repos: Vec<String>,
+    pub exclude_repos: Vec<String>,
     pub owners: Vec<String>,
+    pub exclude_owners: Vec<String>,
     pub labels: Vec<String>,
     pub exclude_labels: Vec<String>,
     pub assignees: Vec<String>,
@@ -372,6 +414,10 @@ pub struct IssueFilter {
     pub no_assignee: bool,
     pub no_label: bool,
     pub no_comments: bool,
+    pub reasons: Vec<String>,
+    pub milestones: Vec<String>,
+    pub no_milestone: bool,
+    pub ranges: Vec<RangeFilter>,
     pub text: Option<String>,
     pub sort: SortKey,
     pub include_muted: bool,
@@ -454,6 +500,7 @@ pub struct SweepProgress {
 pub enum SweepPhase {
     Discover,
     Sweep,
+    History,
     Finish,
 }
 
@@ -468,6 +515,7 @@ pub struct SweepReport {
     pub issues_touched: u32,
     pub new_issues: u32,
     pub new_comments: u32,
+    pub history_loaded: u32,
     pub events: Vec<SweepEvent>,
     pub errors: Vec<String>,
     pub rate_limit: Option<RateLimit>,
@@ -504,6 +552,7 @@ pub struct Settings {
     pub reply_markers: bool,
     pub import_window_days: u32,
     pub stale_days: u32,
+    pub closed_history: String,
 }
 
 impl Default for Settings {
@@ -527,6 +576,7 @@ impl Default for Settings {
             reply_markers: true,
             import_window_days: 14,
             stale_days: 30,
+            closed_history: "all".into(),
         }
     }
 }
@@ -598,6 +648,7 @@ pub struct Facets {
     pub authors: Vec<Facet>,
     pub assignees: Vec<Facet>,
     pub owners: Vec<Facet>,
+    pub milestones: Vec<Facet>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS, PartialEq, Eq)]
@@ -618,6 +669,7 @@ pub struct RepoStat {
 pub struct DayCount {
     pub day: String,
     pub opened: i64,
+    pub closed: i64,
     pub activity: i64,
 }
 
@@ -626,6 +678,8 @@ pub struct DayCount {
 #[ts(export)]
 pub struct Overview {
     pub total_open: i64,
+    pub total_closed: i64,
+    pub closed_recent: i64,
     pub total_unread: i64,
     pub needs_reply: i64,
     pub assigned: i64,
