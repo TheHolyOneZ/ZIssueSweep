@@ -32,9 +32,3 @@ export function buildReplyPrefix(target: ReplyTarget, maxQuote = 600): string {
   if (target.author) parts.push(`@${target.author} `);
   return parts.join("\n\n");
 }
-
-export function finalizeBody(body: string, target: ReplyTarget | null, markers: boolean): string {
-  const trimmed = body.trimEnd();
-  if (!target?.commentId || !markers) return trimmed;
-  return `${stripReplyMarker(trimmed)}\n\n${REPLY_MARKER(target.commentId)}`;
-}

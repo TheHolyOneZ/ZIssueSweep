@@ -1,0 +1,36 @@
+---
+source: crates/zis-github/src/tests.rs
+expression: "docs::issue_delta(Caps::modern())"
+---
+query IssueDelta($ids: [ID!]!, $since: DateTime, $first: Int!, $cw: Int!) {
+  rateLimit { cost remaining resetAt limit }
+  nodes(ids: $ids) {
+    ... on Repository {
+      id
+      issues(first: $first, filterBy: {since: $since}, orderBy: {field: UPDATED_AT, direction: DESC}) {
+        pageInfo { hasNextPage endCursor }
+        nodes { ...IssueCore }
+      }
+    }
+  }
+}
+fragment IssueCore on Issue {
+  id number url title body state stateReason createdAt updatedAt closedAt locked authorAssociation
+  viewerCanUpdate viewerDidAuthor
+  author { ...A }
+  repository { id nameWithOwner }
+  milestone { id number title state dueOn description }
+  labels(first: 20) { nodes { id name color description } }
+  assignees(first: 10) { nodes { login avatarUrl } }
+  comments(last: $cw) { totalCount nodes { ...CommentCore } }
+  reactions { totalCount }
+  parent { id number title state url repository { nameWithOwner } }
+  subIssuesSummary { total completed }
+  issueType { id name color }
+}
+fragment CommentCore on IssueComment {
+  id url body createdAt updatedAt lastEditedAt isMinimized minimizedReason authorAssociation
+  viewerCanUpdate viewerCanDelete viewerDidAuthor
+  author { ...A }
+}
+fragment A on Actor { login avatarUrl }

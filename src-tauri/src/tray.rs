@@ -1,51 +1,47 @@
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{
+    AppHandle, Manager, Runtime,
+    image::Image,
+    menu::{Menu, MenuItem, PredefinedMenuItem},
+    tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
+};
 
-pub const TRAY_ID: &str = "zis-tray";
+use crate::{shortcut, state::AppState};
 
-pub fn show_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
-    }
-}
+pub const TRAY_ID: &str = "main";
 
-pub fn toggle_main(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("main") {
-        let visible = window.is_visible().unwrap_or(false);
-        let focused = window.is_focused().unwrap_or(false);
-        if visible && focused {
-            let _ = window.hide();
-        } else {
-            show_main(app);
-        }
-    }
-}
-
-pub fn build(app: &AppHandle) -> tauri::Result<()> {
+pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<TrayIcon<R>> {
     let open = MenuItem::with_id(app, "open", "Open ZIssueSweep", true, None::<&str>)?;
     let sweep = MenuItem::with_id(app, "sweep", "Sweep now", true, None::<&str>)?;
-    let full = MenuItem::with_id(app, "full", "Deep sweep", true, None::<&str>)?;
-    let separator = PredefinedMenuItem::separator(app)?;
+    let deep = MenuItem::with_id(app, "deep", "Deep sweep", true, None::<&str>)?;
+    let session = MenuItem::with_id(app, "session", "Start a sweep session", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &sweep, &full, &separator, &quit])?;
-
+    let sep = PredefinedMenuItem::separator(app)?;
+    let sep2 = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&open, &session, &sep, &sweep, &deep, &sep2, &quit])?;
     let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("ZIssueSweep")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "open" => show_main(app),
-            "sweep" | "full" => {
-                let app = app.clone();
-                let full = event.id().as_ref() == "full";
+        .tooltip("ZIssueSweep")
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => shortcut::show_main(app),
+            "session" => {
+                shortcut::show_main(app);
+                use tauri_specta::Event;
+                let _ =
+                    crate::events::NavigateEvent { item_id: None, section: Some("session".into()) }.emit(app);
+            }
+            "sweep" | "deep" => {
+                let full = event.id.as_ref() == "deep";
+                let engine = app.state::<AppState>().engine.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = crate::sweeper::run(&app, full).await;
+                    let _ = engine.sweep(full).await;
+                    engine.reschedule();
                 });
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                app.state::<AppState>().engine.shutdown();
+                app.exit(0);
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -55,25 +51,38 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
                 ..
             } = event
             {
-                toggle_main(tray.app_handle());
+                shortcut::toggle_main(tray.app_handle());
             }
         });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+    match Image::from_bytes(include_bytes!("../icons/tray.png")) {
+        Ok(icon) => {
+            builder = builder.icon(icon);
+            #[cfg(target_os = "macos")]
+            {
+                builder = builder.icon_as_template(true);
+            }
+        }
+        Err(_) => {
+            if let Some(icon) = app.default_window_icon() {
+                builder = builder.icon(icon.clone());
+            }
+        }
     }
-    builder.build(app)?;
-    Ok(())
+    builder.build(app)
 }
 
-pub fn set_unread(app: &AppHandle, unread: i64) {
+pub fn set_unread<R: Runtime>(app: &AppHandle<R>, unread: i64) {
+    let tooltip = if unread == 0 {
+        "ZIssueSweep: all clear".to_string()
+    } else {
+        format!("ZIssueSweep: {unread} unread")
+    };
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        let tip = if unread > 0 {
-            format!("ZIssueSweep · {unread} unread")
-        } else {
-            "ZIssueSweep · swept clean".to_string()
-        };
-        let _ = tray.set_tooltip(Some(tip));
+        let _ = tray.set_tooltip(Some(&tooltip));
         #[cfg(target_os = "macos")]
-        let _ = tray.set_title(if unread > 0 { Some(unread.to_string()) } else { None });
+        let _ = tray.set_title(if unread == 0 { None } else { Some(unread.to_string()) });
+    }
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_badge_count(if unread == 0 { None } else { Some(unread) });
     }
 }

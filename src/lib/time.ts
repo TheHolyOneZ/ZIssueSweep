@@ -1,76 +1,62 @@
-const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ["year", 31536000],
-  ["month", 2592000],
-  ["week", 604800],
-  ["day", 86400],
-  ["hour", 3600],
-  ["minute", 60],
+const UNITS: [Intl.RelativeTimeFormatUnit, number, string][] = [
+  ["year", 31536000, "y"],
+  ["month", 2592000, "mo"],
+  ["week", 604800, "w"],
+  ["day", 86400, "d"],
+  ["hour", 3600, "h"],
+  ["minute", 60, "m"],
 ];
 
-export function ago(iso: string | null | undefined, now = Date.now()): string {
-  if (!iso) return "";
-  const seconds = Math.round((now - new Date(iso).getTime()) / 1000);
+export function ago(ms: number | null | undefined, now = Date.now()): string {
+  if (!ms) return "";
+  const seconds = Math.round((now - ms) / 1000);
   if (seconds < 45) return "now";
-  for (const [unit, size] of UNITS) {
-    if (Math.abs(seconds) >= size) {
-      const value = Math.floor(seconds / size);
-      return `${value}${short(unit)}`;
-    }
+  for (const [, size, short] of UNITS) {
+    if (Math.abs(seconds) >= size) return `${Math.floor(seconds / size)}${short}`;
   }
   return "now";
 }
 
-function short(unit: Intl.RelativeTimeFormatUnit): string {
-  switch (unit) {
-    case "year":
-      return "y";
-    case "month":
-      return "mo";
-    case "week":
-      return "w";
-    case "day":
-      return "d";
-    case "hour":
-      return "h";
-    default:
-      return "m";
-  }
-}
-
 const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
 
-export function agoLong(iso: string | null | undefined, now = Date.now()): string {
-  if (!iso) return "";
-  const seconds = Math.round((new Date(iso).getTime() - now) / 1000);
+export function agoLong(ms: number | null | undefined, now = Date.now()): string {
+  if (!ms) return "";
+  const seconds = Math.round((ms - now) / 1000);
   if (Math.abs(seconds) < 45) return "just now";
   for (const [unit, size] of UNITS) {
-    if (Math.abs(seconds) >= size) {
-      return rtf.format(Math.round(seconds / size), unit);
-    }
+    if (Math.abs(seconds) >= size) return rtf.format(Math.round(seconds / size), unit);
   }
   return rtf.format(Math.round(seconds / 60), "minute");
 }
 
-export function until(iso: string | null | undefined, now = Date.now()): string {
-  if (!iso) return "";
-  const seconds = Math.max(0, Math.round((new Date(iso).getTime() - now) / 1000));
+export function until(ms: number | null | undefined, now = Date.now()): string {
+  if (!ms) return "";
+  const seconds = Math.max(0, Math.round((ms - now) / 1000));
   if (seconds < 60) return `${seconds}s`;
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes}m`;
   const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
+  if (hours < 48) return `${hours}h ${minutes % 60}m`;
+  return `${Math.floor(hours / 24)}d`;
 }
 
-export function fullDate(iso: string | null | undefined): string {
-  if (!iso) return "";
-  return new Date(iso).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+const FULL = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const SHORT = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const SHORT_YEAR = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+
+export function fullDate(ms: number | null | undefined): string {
+  if (!ms) return "";
+  return FULL.format(ms);
 }
 
-export function dayLabel(iso: string, now = new Date()): string {
-  const date = new Date(iso);
+export function shortDate(ms: number | null | undefined): string {
+  if (!ms) return "";
+  const sameYear = new Date(ms).getFullYear() === new Date().getFullYear();
+  return (sameYear ? SHORT : SHORT_YEAR).format(ms);
+}
+
+export function dayLabel(ms: number, now = new Date()): string {
+  const date = new Date(ms);
   const startOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((startOf(now) - startOf(date)) / 86400000);
   if (diff === 0) return "Today";
@@ -83,8 +69,14 @@ export function dayLabel(iso: string, now = new Date()): string {
   });
 }
 
-export function snoozePresets(now = new Date()): { label: string; hint: string; until: string }[] {
-  const at = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+export interface SnoozePreset {
+  id: string;
+  label: string;
+  hint: string;
+  until: number;
+}
+
+export function snoozePresets(now = new Date()): SnoozePreset[] {
   const later = new Date(now.getTime() + 3 * 3600 * 1000);
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 9, 0, 0);
   const weekend = new Date(
@@ -107,14 +99,15 @@ export function snoozePresets(now = new Date()): { label: string; hint: string; 
   const fmt = (d: Date) =>
     d.toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
   return [
-    { label: "Later today", hint: fmt(later), until: at(later) },
-    { label: "Tomorrow", hint: fmt(tomorrow), until: at(tomorrow) },
-    { label: "This weekend", hint: fmt(weekend), until: at(weekend) },
-    { label: "Next week", hint: fmt(nextWeek), until: at(nextWeek) },
+    { id: "later", label: "Later today", hint: fmt(later), until: later.getTime() },
+    { id: "tomorrow", label: "Tomorrow", hint: fmt(tomorrow), until: tomorrow.getTime() },
+    { id: "weekend", label: "This weekend", hint: fmt(weekend), until: weekend.getTime() },
+    { id: "week", label: "Next week", hint: fmt(nextWeek), until: nextWeek.getTime() },
     {
+      id: "month",
       label: "In a month",
       hint: month.toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-      until: at(month),
+      until: month.getTime(),
     },
   ];
 }

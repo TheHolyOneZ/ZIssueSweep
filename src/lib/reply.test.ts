@@ -1,31 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { buildReplyPrefix, finalizeBody, quoteLines, stripReplyMarker } from "./reply";
+import { buildReplyPrefix, REPLY_MARKER, stripReplyMarker } from "./reply";
 
-describe("quote replies", () => {
-  it("quotes every line", () => {
-    expect(quoteLines("a\n\nb")).toBe("> a\n>\n> b");
+describe("reply quoting", () => {
+  it("quotes the comment, drops nested quotes and mentions the author", () => {
+    const prefix = buildReplyPrefix({
+      commentId: "c1",
+      author: "mira",
+      quote: "> older quote\nThe actual point.\n\nSecond line.",
+    });
+    expect(prefix).toBe("> The actual point.\n>\n> Second line.\n\n@mira ");
   });
 
-  it("builds a prefix with mention and drops nested quotes", () => {
-    const prefix = buildReplyPrefix({
-      commentId: "IC_1",
-      author: "octo",
-      quote: "> > old\nnew line\n\n<!-- zis:reply-to:IC_0 -->",
-    });
-    expect(prefix).toBe("> new line\n\n@octo ");
+  it("strips a trailing reply marker", () => {
+    expect(stripReplyMarker(`Thanks!\n\n${REPLY_MARKER("IC_1")}`)).toBe("Thanks!");
   });
 
   it("clips long quotes", () => {
-    const prefix = buildReplyPrefix({ commentId: null, author: null, quote: "x".repeat(50) }, 10);
-    expect(prefix).toBe(`> ${"x".repeat(10)}…`);
-  });
-
-  it("appends a single invisible marker", () => {
-    const target = { commentId: "IC_9", author: "a", quote: "q" };
-    const once = finalizeBody("hello", target, true);
-    expect(once).toBe("hello\n\n<!-- zis:reply-to:IC_9 -->");
-    expect(finalizeBody(once, target, true)).toBe(once);
-    expect(finalizeBody("hello", target, false)).toBe("hello");
-    expect(stripReplyMarker(once)).toBe("hello");
+    const prefix = buildReplyPrefix({ commentId: null, author: null, quote: "x".repeat(900) }, 100);
+    expect(prefix.endsWith("…")).toBe(true);
+    expect(prefix.length).toBeLessThan(110);
   });
 });

@@ -17,9 +17,9 @@
     "core:window:allow-start-dragging",
     "core:window:allow-start-resize-dragging",
     "core:event:default",
+    "core:webview:allow-set-webview-zoom",
     "opener:default",
     "opener:allow-open-url",
-    "notification:default",
     "autostart:default",
     "global-shortcut:default"
   ]

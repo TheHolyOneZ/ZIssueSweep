@@ -1,122 +1,104 @@
-import { motion } from "motion/react";
-import { type ButtonHTMLAttributes, forwardRef, type MouseEvent, type ReactNode } from "react";
-import { Kbd, Spinner } from "./Bits";
-import s from "./Button.module.css";
-import { Icon, type IconName } from "./icons";
-import { Tooltip } from "./Tooltip";
+import { type ButtonHTMLAttributes, forwardRef, type ReactNode, useImperativeHandle, useRef } from "react";
+import { Icon, type IconName } from "@/icons/Icon";
+import { useIconHover } from "@/icons/useIconMotion";
+import { usePress } from "@/motion/hooks";
+import { cn, tv, type VariantProps } from "./cx";
+import { Kbd } from "./Kbd";
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+export const button = tv({
+  base: "chrome group/btn relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-[550] outline-offset-2 transition-[background-color,color,box-shadow,opacity] duration-150 disabled:pointer-events-none disabled:opacity-45 [font-stretch:94%]",
+  variants: {
+    tone: {
+      signal:
+        "bg-signal text-signal-ink shadow-[inset_0_-1px_0_rgb(0_0_0/0.18),inset_0_1px_0_rgb(255_255_255/0.25)] hover:brightness-[1.06]",
+      default:
+        "bg-raised text-text-1 shadow-[inset_0_0_0_1px_var(--line-2),inset_0_1px_0_rgb(255_255_255/0.04)] hover:bg-[color-mix(in_oklab,var(--raised),var(--text-1)_6%)]",
+      quiet: "text-text-2 hover:bg-hover hover:text-text-1 active:bg-press",
+      danger:
+        "bg-[color-mix(in_oklab,var(--danger)_14%,transparent)] text-danger shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_35%,transparent)] hover:bg-[color-mix(in_oklab,var(--danger)_22%,transparent)]",
+      ghost: "text-text-3 hover:text-text-1",
+    },
+    size: {
+      xs: "h-6 gap-1 rounded-xs px-1.5 text-xs",
+      sm: "h-7 gap-1.5 rounded-sm px-2.5 text-sm",
+      md: "h-8 gap-2 rounded-sm px-3 text-sm",
+      lg: "h-10 gap-2 rounded-md px-4 text-base",
+    },
+    square: { true: "px-0" },
+  },
+  compoundVariants: [
+    { square: true, size: "xs", class: "w-6" },
+    { square: true, size: "sm", class: "w-7" },
+    { square: true, size: "md", class: "w-8" },
+    { square: true, size: "lg", class: "w-10" },
+  ],
+  defaultVariants: { tone: "default", size: "md" },
+});
 
-export interface ButtonProps
-  extends Omit<
-    ButtonHTMLAttributes<HTMLButtonElement>,
-    "onAnimationStart" | "onDrag" | "onDragStart" | "onDragEnd"
-  > {
-  variant?: Variant;
-  size?: "sm" | "md" | "lg";
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof button> {
   icon?: IconName;
-  trailing?: IconName;
-  kbd?: string;
-  busy?: boolean;
-  active?: boolean;
+  iconRight?: IconName;
+  iconSize?: number;
+  keys?: string;
+  action?: string;
+  loading?: boolean;
   children?: ReactNode;
-}
-
-function track(e: MouseEvent<HTMLButtonElement>) {
-  const rect = e.currentTarget.getBoundingClientRect();
-  e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-  e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   {
-    variant = "secondary",
-    size = "md",
+    tone,
+    size,
+    square,
     icon,
-    trailing,
-    kbd,
-    busy,
-    active,
-    children,
+    iconRight,
+    iconSize,
+    keys,
+    action,
+    loading,
     className,
-    onMouseMove,
+    children,
+    type = "button",
     disabled,
     ...rest
   },
   ref,
 ) {
-  const iconSize = size === "sm" ? 14 : size === "lg" ? 18 : 16;
+  const inner = useRef<HTMLButtonElement>(null);
+  const iconRef = useRef<SVGSVGElement>(null);
+  useImperativeHandle(ref, () => inner.current as HTMLButtonElement);
+  usePress(inner);
+  useIconHover(inner, iconRef, icon);
+  const is = iconSize ?? (size === "lg" ? 18 : size === "xs" ? 14 : 16);
   return (
-    <motion.button
-      ref={ref}
-      whileTap={disabled || busy ? undefined : { scale: 0.965 }}
-      transition={{ type: "spring", stiffness: 700, damping: 30 }}
-      className={[
-        s.btn,
-        s[variant],
-        size !== "md" ? s[size] : "",
-        busy ? s.busy : "",
-        className ?? "",
-      ].join(" ")}
-      data-active={active ? "true" : undefined}
-      disabled={disabled || busy}
-      onMouseMove={(e) => {
-        if (variant === "primary") track(e);
-        onMouseMove?.(e);
-      }}
+    <button
+      ref={inner}
+      type={type}
+      data-action={action}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={cn(button({ tone, size, square }), className)}
       {...rest}
     >
-      {icon && <Icon name={icon} size={iconSize} />}
-      {children}
-      {trailing && <Icon name={trailing} size={iconSize - 2} style={{ opacity: 0.7 }} />}
-      {kbd && (
-        <Kbd className={s.kbd} size={size === "lg" ? undefined : "sm"}>
-          {kbd}
-        </Kbd>
+      {icon && (
+        <Icon
+          ref={iconRef}
+          name={icon}
+          size={is}
+          className={cn("shrink-0", loading && "animate-spin opacity-60")}
+        />
       )}
-      {busy && (
-        <span
-          className={s.spinner}
-          style={{ color: variant === "primary" ? "var(--accent-ink)" : "var(--text-1)" }}
-        >
-          <Spinner size={iconSize} />
-        </span>
+      {children != null && <span className="truncate">{children}</span>}
+      {iconRight && <Icon name={iconRight} size={14} className="-mr-0.5 shrink-0 opacity-70" />}
+      {keys && (
+        <Kbd
+          keys={keys}
+          className={cn(
+            "ml-0.5",
+            tone === "signal" && "[&_kbd]:bg-[rgb(0_0_0/0.14)] [&_kbd]:text-signal-ink [&_kbd]:shadow-none",
+          )}
+        />
       )}
-    </motion.button>
-  );
-});
-
-export interface IconButtonProps
-  extends Omit<
-    ButtonHTMLAttributes<HTMLButtonElement>,
-    "onAnimationStart" | "onDrag" | "onDragStart" | "onDragEnd"
-  > {
-  icon: IconName;
-  label: string;
-  kbd?: string;
-  small?: boolean;
-  active?: boolean;
-  iconSize?: number;
-  tooltipSide?: "top" | "bottom" | "left" | "right";
-}
-
-export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton(
-  { icon, label, kbd, small, active, iconSize, className, tooltipSide = "bottom", ...rest },
-  ref,
-) {
-  return (
-    <Tooltip label={label} kbd={kbd} side={tooltipSide}>
-      <motion.button
-        ref={ref}
-        aria-label={label}
-        whileTap={{ scale: 0.88 }}
-        transition={{ type: "spring", stiffness: 700, damping: 28 }}
-        className={[s.btn, s.icon, small ? s.iconSm : "", className ?? ""].join(" ")}
-        data-active={active ? "true" : undefined}
-        {...rest}
-      >
-        <Icon name={icon} size={iconSize ?? (small ? 15 : 17)} />
-      </motion.button>
-    </Tooltip>
+    </button>
   );
 });

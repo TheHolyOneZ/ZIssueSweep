@@ -7,93 +7,122 @@ import {
   useInteractions,
   useRole,
 } from "@floating-ui/react";
-import { AnimatePresence, motion } from "motion/react";
-import type { ReactNode } from "react";
-import { IconButton } from "./Button";
-import s from "./Dialog.module.css";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { DUR, gsap } from "@/motion/gsap";
+import { dur, moving } from "@/motion/level";
+import { cn } from "./cx";
+import { IconButton } from "./IconButton";
+
+interface Props {
+  open: boolean;
+  onClose: () => void;
+  title?: ReactNode;
+  description?: ReactNode;
+  children: ReactNode;
+  footer?: ReactNode;
+  width?: number;
+  className?: string;
+  bare?: boolean;
+  align?: "center" | "top";
+}
 
 export function Dialog({
   open,
   onClose,
   title,
+  description,
   children,
   footer,
-  width,
+  width = 520,
+  className,
   bare,
-  top,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title?: ReactNode;
-  children: ReactNode;
-  footer?: ReactNode;
-  width?: number;
-  bare?: boolean;
-  top?: string;
-}) {
+  align = "center",
+}: Props) {
   const { refs, context } = useFloating({ open, onOpenChange: (v) => !v && onClose() });
-  const { getFloatingProps } = useInteractions([
-    useDismiss(context, { outsidePressEvent: "mousedown" }),
-    useRole(context, { role: "dialog" }),
-  ]);
+  const dismiss = useDismiss(context, { outsidePressEvent: "mousedown" });
+  const role = useRole(context, { role: "dialog" });
+  const { getFloatingProps } = useInteractions([dismiss, role]);
+  const panel = useRef<HTMLDivElement | null>(null);
+  const veil = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!open || !moving()) return;
+    const tl = gsap.timeline();
+    if (veil.current)
+      tl.fromTo(
+        veil.current,
+        { opacity: 0 },
+        { opacity: 1, duration: dur(DUR.micro), ease: "power1.out" },
+        0,
+      );
+    if (panel.current)
+      tl.fromTo(
+        panel.current,
+        { autoAlpha: 0, y: align === "top" ? -10 : 10, scale: 0.97 },
+        {
+          autoAlpha: 1,
+          y: 0,
+          scale: 1,
+          duration: dur(DUR.ui),
+          ease: "sweep",
+          clearProps: "transform,opacity,visibility",
+        },
+        0,
+      );
+    return () => {
+      tl.kill();
+    };
+  }, [open, align]);
+
+  if (!open) return null;
   return (
     <FloatingPortal>
-      <AnimatePresence>
-        {open && (
-          <FloatingOverlay
-            lockScroll
-            className={s.overlay}
-            style={top ? { paddingTop: top } : undefined}
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              style={{ position: "absolute", inset: 0 }}
-            />
-            <FloatingFocusManager context={context}>
-              <motion.div
-                ref={refs.setFloating}
-                className={s.dialog}
-                style={width ? { width: `min(${width}px, calc(100vw - 48px))` } : undefined}
-                initial={{ opacity: 0, y: -14, scale: 0.97, filter: "blur(8px)" }}
-                animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-                exit={{
-                  opacity: 0,
-                  y: -8,
-                  scale: 0.98,
-                  filter: "blur(4px)",
-                  transition: { duration: 0.14 },
-                }}
-                transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                {...getFloatingProps()}
-              >
-                {bare ? (
-                  children
-                ) : (
-                  <>
-                    <div className={s.head}>
-                      <h2 className={s.title}>{title}</h2>
-                      <IconButton
-                        icon="x"
-                        label="Close"
-                        kbd="Esc"
-                        small
-                        tabIndex={-1}
-                        onClick={onClose}
-                      />
-                    </div>
-                    <div className={s.body}>{children}</div>
-                    {footer && <div className={s.foot}>{footer}</div>}
-                  </>
-                )}
-              </motion.div>
-            </FloatingFocusManager>
-          </FloatingOverlay>
+      <FloatingOverlay
+        ref={veil}
+        lockScroll
+        className={cn(
+          "z-[70] flex justify-center bg-[rgb(4_7_12/0.62)] p-6",
+          align === "top" ? "items-start pt-[12vh]" : "items-center",
         )}
-      </AnimatePresence>
+      >
+        <FloatingFocusManager context={context} initialFocus={0}>
+          <div
+            ref={(el) => {
+              refs.setFloating(el);
+              panel.current = el;
+            }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={title ? "dialog-title" : undefined}
+            style={{ width, maxWidth: "100%" }}
+            className={cn(
+              "flex max-h-[84vh] flex-col overflow-hidden rounded-lg bg-panel shadow-lift ring-1 ring-line-2 outline-none",
+              className,
+            )}
+            {...getFloatingProps()}
+          >
+            {!bare && (title || description) && (
+              <header className="chrome flex shrink-0 items-start gap-3 px-5 pt-5 pb-3">
+                <div className="min-w-0 flex-1">
+                  {title && (
+                    <h2 id="dialog-title" className="text-lg font-[650] text-text-1 [font-stretch:84%]">
+                      {title}
+                    </h2>
+                  )}
+                  {description && <p className="mt-1 text-sm text-text-2">{description}</p>}
+                </div>
+                <IconButton icon="close" label="Close" size="sm" onClick={onClose} className="-mt-1 -mr-2" />
+              </header>
+            )}
+            <div className={cn("min-h-0 flex-1 overflow-y-auto", !bare && "px-5 pb-5")}>{children}</div>
+            {footer && (
+              <footer className="chrome flex shrink-0 items-center justify-end gap-2 border-t border-line-1 bg-ground/40 px-5 py-3">
+                {footer}
+              </footer>
+            )}
+          </div>
+        </FloatingFocusManager>
+      </FloatingOverlay>
     </FloatingPortal>
   );
 }
-
-export { s as dialogStyles };

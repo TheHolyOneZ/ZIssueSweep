@@ -1,0 +1,28 @@
+[package]
+name = "zis-sync"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Sweep engine, outbox and rules for ZIssueSweep"
+
+[dependencies]
+zis-model.workspace = true
+zis-store.workspace = true
+zis-github.workspace = true
+zis-query.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+futures.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+secrecy.workspace = true
+reqwest.workspace = true
+
+[dev-dependencies]
+wiremock.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+serde_json.workspace = true

@@ -1,91 +1,183 @@
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, RwLock};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 
-use serde::Serialize;
-use tokio::sync::Notify;
-use zis_core::models::{RateLimit, SweepReport};
-use zis_core::{Engine, Error, GitHub, Result, Store};
+use secrecy::SecretString;
+use tokio_util::sync::CancellationToken;
+use zis_github::{GhError, GithubClient, Host};
+use zis_model::{Account, AccountKind, ApiError, ApiResult, ErrorKind, OauthClient};
+use zis_store::{NewAccount, Store};
+use zis_sync::Engine;
 
-use crate::auth::{Storage, TokenVault};
+use crate::vault::Vault;
 
-pub struct AppState {
-    pub store: Arc<Store>,
-    pub vault: TokenVault,
-    engine: RwLock<Option<Arc<Engine>>>,
-    storage: Mutex<Option<Storage>>,
-    pub sweeping: AtomicBool,
-    pub reschedule: Notify,
-    pub kick: Notify,
-    pub sweep_done: Notify,
-    pub next_sweep_at: Mutex<Option<String>>,
-    pub last_report: Mutex<Option<SweepReport>>,
-    pub last_error: Mutex<Option<String>>,
+pub struct DeviceFlow {
+    pub host: String,
+    pub client_id: String,
+    pub device_code: String,
+    pub expires_at: i64,
 }
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SweepStatus {
-    pub running: bool,
-    pub next_at: Option<String>,
-    pub last: Option<SweepReport>,
-    pub last_error: Option<String>,
-    pub rate_limit: Option<RateLimit>,
+pub struct AppState {
+    pub store: Store,
+    pub engine: Arc<Engine>,
+    pub vault: Vault,
+    pub data_dir: PathBuf,
+    pub flows: Mutex<HashMap<String, DeviceFlow>>,
+}
+
+const OAUTH_CLIENTS: &str = "oauth_clients";
+
+pub fn bundled_client_id() -> Option<String> {
+    [option_env!("ZIS_GITHUB_CLIENT_ID").map(str::to_string), std::env::var("ZIS_GITHUB_CLIENT_ID").ok()]
+        .into_iter()
+        .flatten()
+        .map(|s| s.trim().to_string())
+        .find(|s| !s.is_empty())
+}
+
+pub fn clean_client_id(raw: &str) -> ApiResult<String> {
+    let id = raw.trim();
+    if id.len() == 40 && id.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(ApiError::validation(
+            "That's a client secret. ZIssueSweep only needs the Client ID, the shorter code at the top of the page.",
+        ));
+    }
+    if !(16..=40).contains(&id.len()) || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
+        return Err(ApiError::validation(
+            "That doesn't look like a Client ID. Copy the code shown under Client ID on your OAuth App's page.",
+        ));
+    }
+    Ok(id.to_string())
+}
+
+pub fn gh_available() -> bool {
+    let mut cmd = std::process::Command::new("gh");
+    cmd.arg("--version").stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.status().map(|s| s.success()).unwrap_or(false)
+}
+
+pub fn gh_token(host: &str) -> ApiResult<String> {
+    let mut cmd = std::process::Command::new("gh");
+    cmd.args(["auth", "token", "--hostname", host]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().map_err(|_| ApiError::validation("The GitHub CLI (gh) isn't installed"))?;
+    if !out.status.success() {
+        return Err(ApiError::validation(format!(
+            "gh isn't signed in to {host}. Run `gh auth login` first."
+        )));
+    }
+    let token = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    if token.is_empty() {
+        return Err(ApiError::validation("gh returned an empty token"));
+    }
+    Ok(token)
 }
 
 impl AppState {
-    pub fn new(store: Arc<Store>, vault: TokenVault) -> Self {
-        let last_report =
-            store.meta_get("last_sweep").ok().flatten().and_then(|raw| serde_json::from_str(&raw).ok());
-        let state = Self {
-            store,
-            vault,
-            engine: RwLock::new(None),
-            storage: Mutex::new(None),
-            sweeping: AtomicBool::new(false),
-            reschedule: Notify::new(),
-            kick: Notify::new(),
-            sweep_done: Notify::new(),
-            next_sweep_at: Mutex::new(None),
-            last_report: Mutex::new(last_report),
-            last_error: Mutex::new(None),
+    async fn saved_clients(&self) -> ApiResult<BTreeMap<String, String>> {
+        let raw = self.store.kv(OAUTH_CLIENTS).await.map_err(ApiError::from)?;
+        Ok(raw.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
+    }
+
+    pub async fn oauth_client(&self, host: &str) -> ApiResult<OauthClient> {
+        let host = Host::new(host).name;
+        if let Some(id) = self.saved_clients().await?.remove(&host) {
+            return Ok(OauthClient { host, client_id: Some(id), bundled: false });
+        }
+        let bundled = if host == zis_model::GITHUB_HOST { bundled_client_id() } else { None };
+        Ok(OauthClient { bundled: bundled.is_some(), client_id: bundled, host })
+    }
+
+    pub async fn set_oauth_client(&self, host: &str, client_id: Option<&str>) -> ApiResult<OauthClient> {
+        let host = Host::new(host).name;
+        let mut saved = self.saved_clients().await?;
+        match client_id.map(clean_client_id).transpose()? {
+            Some(id) => saved.insert(host.clone(), id),
+            None => saved.remove(&host),
         };
-        if let Some((token, storage)) = state.vault.load() {
-            let _ = state.install_token(&token, storage);
+        let json = serde_json::to_string(&saved).map_err(|e| ApiError::other(e.to_string()))?;
+        self.store.set_kv(OAUTH_CLIENTS, json).await.map_err(ApiError::from)?;
+        self.oauth_client(&host).await
+    }
+
+    pub async fn sign_in(&self, host: &str, token: String, kind: AccountKind) -> ApiResult<Account> {
+        let token = SecretString::from(token.trim().to_string());
+        let h = Host::new(host);
+        let client = GithubClient::new(self.engine.http().clone(), h.clone(), token.clone());
+        let viewer = client.viewer(&CancellationToken::new()).await.map_err(|e| match e {
+            GhError::Unauthorized => {
+                ApiError::new(ErrorKind::Unauthorized, "GitHub didn't accept that token")
+            }
+            other => other.into(),
+        })?;
+        let existing =
+            self.store.find_account(h.name.clone(), viewer.node_id.clone()).await.map_err(ApiError::from)?;
+        let secret_ref = existing
+            .as_ref()
+            .map(|a| a.secret_ref.clone())
+            .unwrap_or_else(|| format!("acct-{}", uuid::Uuid::new_v4()));
+        let storage = self.vault.save(&secret_ref, &token)?;
+        let account = self
+            .store
+            .upsert_account(NewAccount {
+                host: h.name.clone(),
+                user_node_id: viewer.node_id,
+                login: viewer.login.clone(),
+                name: viewer.name,
+                avatar_url: viewer.avatar_url,
+                kind,
+                scopes: viewer.scopes,
+                secret_ref,
+                storage,
+            })
+            .await
+            .map_err(ApiError::from)?;
+        self.engine.attach(account.id, &h.name, &viewer.login, token);
+        self.engine.kick();
+        Ok(account)
+    }
+
+    pub async fn attach_all(&self) {
+        let Ok(secrets) = self.store.account_secrets().await else { return };
+        for s in secrets.into_iter().filter(|s| s.enabled) {
+            match self.vault.load(&s.secret_ref, s.storage) {
+                Some(token) => {
+                    self.engine.attach(s.id, &s.host, &s.login, token);
+                }
+                None => {
+                    let _ = self
+                        .store
+                        .set_account_status(s.id, "unauthorized", Some("The saved token is missing".into()))
+                        .await;
+                }
+            }
         }
-        state
     }
+}
 
-    pub fn install_token(&self, token: &str, storage: Storage) -> Result<Arc<Engine>> {
-        let engine = Arc::new(Engine::new(GitHub::new(token)?, self.store.clone()));
-        *self.engine.write().unwrap_or_else(|e| e.into_inner()) = Some(engine.clone());
-        *self.storage.lock().unwrap_or_else(|e| e.into_inner()) = Some(storage);
-        Ok(engine)
-    }
+#[cfg(test)]
+mod tests {
+    use super::clean_client_id;
 
-    pub fn clear_engine(&self) {
-        *self.engine.write().unwrap_or_else(|e| e.into_inner()) = None;
-        *self.storage.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    }
-
-    pub fn engine(&self) -> Result<Arc<Engine>> {
-        self.engine.read().unwrap_or_else(|e| e.into_inner()).clone().ok_or(Error::NoToken)
-    }
-
-    pub fn has_engine(&self) -> bool {
-        self.engine.read().unwrap_or_else(|e| e.into_inner()).is_some()
-    }
-
-    pub fn storage(&self) -> Option<Storage> {
-        *self.storage.lock().unwrap_or_else(|e| e.into_inner())
-    }
-
-    pub fn status(&self) -> SweepStatus {
-        SweepStatus {
-            running: self.sweeping.load(Ordering::SeqCst),
-            next_at: self.next_sweep_at.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-            last: self.last_report.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-            last_error: self.last_error.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-            rate_limit: self.store.rate_limit().ok().flatten(),
-        }
+    #[test]
+    fn client_ids_are_checked() {
+        assert_eq!(clean_client_id("  Ov23liAbCdEfGhIjKlMn \n").unwrap(), "Ov23liAbCdEfGhIjKlMn");
+        assert_eq!(clean_client_id("0123456789abcdef0123").unwrap(), "0123456789abcdef0123");
+        let secret = clean_client_id("0123456789abcdef0123456789abcdef01234567").unwrap_err();
+        assert!(secret.message.contains("client secret"));
+        assert!(clean_client_id("short").is_err());
+        assert!(clean_client_id("https://github.com/settings/applications/1").is_err());
     }
 }
