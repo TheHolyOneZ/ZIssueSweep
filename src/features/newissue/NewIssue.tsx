@@ -1,249 +1,190 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
-import type { AssignableUser } from "@/bindings/AssignableUser";
-import type { Label } from "@/bindings/Label";
-import { api, errorMessage } from "@/lib/api";
-import { refreshLists, useRepos } from "@/lib/queries";
-import { toast, useUi } from "@/stores/ui";
-import { Avatar, LabelChip, RepoDot } from "@/ui/Bits";
+import { go, useNav } from "@/app/nav";
+import { useUi } from "@/app/stores";
+import { queryClient } from "@/data/client";
+import { useLabels, useRepos } from "@/data/hooks";
+import { commands, errorMessage } from "@/data/ipc";
+import { qk } from "@/data/keys";
+import { findSummary } from "@/data/patch";
+import { toast } from "@/data/toasts";
+import { hueFromName } from "@/features/inbox/Sidebar";
+import { Icon } from "@/icons/Icon";
+import { hueVars, labelVars } from "@/lib/color";
 import { Button } from "@/ui/Button";
-import { controlStyles, TextField } from "@/ui/Controls";
+import { Combo } from "@/ui/Combo";
+import { Field, TextArea, TextInput } from "@/ui/Controls";
 import { Dialog } from "@/ui/Dialog";
-import { Icon } from "@/ui/icons";
 import { Popover } from "@/ui/Popover";
-import { AssigneeEditor } from "../issue/AssigneeEditor";
-import { LabelEditor } from "../issue/LabelEditor";
-import s from "./NewIssue.module.css";
 
-export function NewIssueDialog() {
-  const open = useUi((st) => st.newIssueOpen);
-  const setOpen = useUi((st) => st.setNewIssueOpen);
-  const query = useUi((st) => st.query);
+function Body() {
+  const close = useUi((s) => s.close);
   const { data: repos } = useRepos();
-  const client = useQueryClient();
-  const [repoId, setRepoId] = useState<string | null>(null);
+  const writable = useMemo(
+    () => (repos ?? []).filter((r) => r.hasIssues && !r.isArchived && !r.excluded && r.permission !== "read"),
+    [repos],
+  );
+  const route = useNav.getState().route;
+  const guess = useMemo(() => {
+    const fromItem = route.item != null ? findSummary(route.item)?.repoId : undefined;
+    const fromQ = /repo:([\w.-]+\/[\w.-]+)/.exec(route.q)?.[1];
+    return (
+      fromItem ??
+      writable.find((r) => r.fullName === fromQ)?.id ??
+      writable.find((r) => r.pinned)?.id ??
+      writable[0]?.id ??
+      null
+    );
+  }, [writable, route.item, route.q]);
+  const [repoId, setRepoId] = useState<number | null>(guess);
+  useEffect(() => {
+    if (repoId == null && guess != null) setRepoId(guess);
+  }, [guess, repoId]);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
-  const [labels, setLabels] = useState<Label[]>([]);
-  const [assignees, setAssignees] = useState<AssignableUser[]>([]);
-  const [repoOpen, setRepoOpen] = useState(false);
-  const [labelsOpen, setLabelsOpen] = useState(false);
-  const [assignOpen, setAssignOpen] = useState(false);
-  const [repoQ, setRepoQ] = useState("");
-  const [active, setActive] = useState(0);
+  const [labels, setLabels] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    const scoped = /repo:(\S+)/.exec(query)?.[1];
-    const match = repos?.find((r) => r.fullName.toLowerCase() === scoped?.toLowerCase());
-    setRepoId(match?.id ?? repos?.find((r) => r.pinned)?.id ?? null);
-    setTitle("");
-    setBody("");
-    setLabels([]);
-    setAssignees([]);
-  }, [open]);
-
-  const repo = repos?.find((r) => r.id === repoId);
-  const options = useMemo(
-    () =>
-      (repos ?? [])
-        .filter(
-          (r) =>
-            !r.excluded && r.hasIssues && r.fullName.toLowerCase().includes(repoQ.toLowerCase()),
-        )
-        .slice(0, 60),
-    [repos, repoQ],
-  );
-
+  const { data: repoLabels } = useLabels(repoId);
+  const repo = writable.find((r) => r.id === repoId);
   const submit = async () => {
     if (!repoId || !title.trim()) return;
     setBusy(true);
     try {
-      const issue = await api.createIssue({
+      const created = await commands.createIssue({
         repoId,
         title: title.trim(),
         body,
-        labelIds: labels.map((l) => l.id),
-        assigneeIds: assignees.map((a) => a.id),
+        labels,
+        assignees: [],
+        milestoneId: null,
       });
-      toast({ tone: "success", title: `Opened #${issue.number}`, body: issue.title });
-      refreshLists(client);
-      setOpen(false);
-      useUi.setState({ section: "inbox", selectedId: issue.id });
+      void queryClient.invalidateQueries({ queryKey: qk.items() });
+      toast.ok("Issue opened", `${created.repoFullName} #${created.number}`);
+      close();
+      go({ section: "inbox", lens: "created", q: "", view: null, item: created.id });
     } catch (e) {
-      toast({ tone: "danger", title: "Issue was not created", body: errorMessage(e) });
+      toast.error("Couldn't open the issue", errorMessage(e));
     } finally {
       setBusy(false);
     }
   };
-
   return (
-    <Dialog
-      open={open}
-      onClose={() => setOpen(false)}
-      title="New issue"
-      width={640}
-      footer={
-        <>
-          <span style={{ marginRight: "auto", fontSize: "var(--fs-xs)", color: "var(--text-3)" }}>
-            Markdown supported
-          </span>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            icon="plus"
-            busy={busy}
-            disabled={!repoId || !title.trim()}
-            onClick={submit}
-            kbd="Ctrl+↵"
-          >
-            Create issue
-          </Button>
-        </>
-      }
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          void submit();
+        }
+      }}
     >
-      <div
-        className={s.form}
-        onKeyDown={(e) => {
-          if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-            e.preventDefault();
-            submit();
-          }
-        }}
-      >
+      <Field label="Repository">
         <Popover
-          open={repoOpen}
-          onOpenChange={setRepoOpen}
-          width={440}
+          width={420}
           trigger={
-            <button type="button" className={s.repoPick}>
-              {repo ? <RepoDot fullName={repo.fullName} /> : <Icon name="stack" size={15} />}
-              <span className={`${s.repoLabel} ${repo ? "" : s.placeholder}`}>
-                {repo?.fullName ?? "Choose a repository"}
-              </span>
-              <Icon name="chevronDown" size={14} />
+            <button
+              type="button"
+              className="flex h-9 items-center gap-2 rounded-sm bg-sunken px-3 text-left text-sm shadow-[inset_0_0_0_1px_var(--line-2)] hover:shadow-[inset_0_0_0_1px_var(--line-3)]"
+            >
+              {repo ? (
+                <>
+                  <span
+                    className="size-2.5 rounded-[3px] bg-repo-hue"
+                    style={hueVars(repo.hue ?? hueFromName(repo.fullName))}
+                  />
+                  <span className="mono flex-1 truncate text-text-1">{repo.fullName}</span>
+                </>
+              ) : (
+                <span className="flex-1 text-text-3">Pick a repository</span>
+              )}
+              <Icon name="chevronDown" size={14} className="text-text-3" />
             </button>
           }
         >
-          {(close) => (
-            <div>
-              <div style={{ padding: 8 }}>
-                <TextField
-                  autoFocus
-                  icon="search"
-                  placeholder="Search repositories"
-                  value={repoQ}
-                  onChange={(e) => {
-                    setRepoQ(e.target.value);
-                    setActive(0);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown")
-                      setActive((a) => Math.min(options.length - 1, a + 1));
-                    if (e.key === "ArrowUp") setActive((a) => Math.max(0, a - 1));
-                    if (e.key === "Enter") {
-                      const r = options[active];
-                      if (r) {
-                        setRepoId(r.id);
-                        setLabels([]);
-                        close();
-                      }
-                    }
-                  }}
-                />
-              </div>
-              <div className={s.repoList}>
-                {options.map((r, i) => (
-                  <button
-                    key={r.id}
-                    type="button"
-                    className={s.repoOpt}
-                    data-active={i === active}
-                    onMouseEnter={() => setActive(i)}
-                    onClick={() => {
-                      setRepoId(r.id);
-                      setLabels([]);
-                      close();
-                    }}
-                  >
-                    <RepoDot fullName={r.fullName} />
-                    {r.fullName}
-                  </button>
-                ))}
-              </div>
-            </div>
+          {(closePop) => (
+            <Combo
+              placeholder="Find a repository"
+              items={writable.map((r) => ({
+                id: String(r.id),
+                label: r.fullName,
+                checked: r.id === repoId,
+                hint: r.host !== "github.com" ? r.host : undefined,
+              }))}
+              onSelect={(it) => {
+                setRepoId(Number(it.id));
+                setLabels([]);
+                closePop();
+              }}
+              className="max-h-[360px]"
+            />
           )}
         </Popover>
-        <input
-          className={s.title}
-          placeholder="Title"
+      </Field>
+      <Field label="Title">
+        <TextInput
+          autoFocus
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          autoFocus
+          placeholder="What's wrong or what should change?"
         />
-        <div className={s.bodyBox}>
-          <textarea
-            className={controlStyles.textarea}
-            placeholder="Describe the problem or idea…"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-          />
-        </div>
-        {repo && (
-          <div className={s.meta}>
-            {labels.map((l) => (
-              <LabelChip
-                key={l.id}
-                label={l}
-                large
-                onRemove={() => setLabels((ls) => ls.filter((x) => x.id !== l.id))}
-              />
-            ))}
-            <LabelEditor
-              repoId={repo.id}
-              current={labels}
-              open={labelsOpen}
-              onOpenChange={setLabelsOpen}
-              onApply={(add, remove) =>
-                setLabels((ls) => [
-                  ...ls.filter((l) => !remove.some((r) => r.name === l.name)),
-                  ...add,
-                ])
-              }
-              trigger={
-                <button type="button" className={s.chipBtn}>
-                  <Icon name="tag" size={13} />
-                  Labels
+      </Field>
+      <Field label="Description" hint="Markdown works here, like on GitHub.">
+        <TextArea
+          rows={7}
+          value={body}
+          onChange={(e) => setBody(e.target.value)}
+          placeholder="Steps to reproduce, expected and actual behaviour"
+        />
+      </Field>
+      {!!repoLabels?.length && (
+        <Field label="Labels">
+          <div className="flex flex-wrap gap-1.5">
+            {repoLabels.slice(0, 18).map((l) => {
+              const on = labels.includes(l.name);
+              return (
+                <button
+                  key={l.name}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setLabels((ls) => (on ? ls.filter((x) => x !== l.name) : [...ls, l.name]))}
+                  className={`label-chip ${on ? "text-text-1 ring-2 ring-signal" : "opacity-70 hover:opacity-100"}`}
+                  style={labelVars(l.color)}
+                >
+                  {l.name}
                 </button>
-              }
-            />
-            {assignees.map((a) => (
-              <span key={a.id} className={s.chipBtn}>
-                <Avatar login={a.login} url={a.avatarUrl} size={18} />
-                {a.login}
-              </span>
-            ))}
-            <AssigneeEditor
-              repoId={repo.id}
-              current={assignees.map((a) => ({ login: a.login, avatarUrl: a.avatarUrl }))}
-              open={assignOpen}
-              onOpenChange={setAssignOpen}
-              onApply={(add, remove) =>
-                setAssignees((as) => [...as.filter((a) => !remove.includes(a.login)), ...add])
-              }
-              trigger={
-                <button type="button" className={s.chipBtn}>
-                  <Icon name="users" size={13} />
-                  Assignees
-                </button>
-              }
-            />
+              );
+            })}
           </div>
-        )}
+        </Field>
+      )}
+      <div className="flex justify-end gap-2 pt-1">
+        <Button tone="quiet" onClick={close}>
+          Cancel
+        </Button>
+        <Button
+          tone="signal"
+          type="submit"
+          icon="plus"
+          keys="mod+enter"
+          loading={busy}
+          disabled={!repoId || !title.trim()}
+        >
+          Open issue
+        </Button>
       </div>
+    </form>
+  );
+}
+
+export function NewIssue() {
+  const open = useUi((s) => s.overlay === "newIssue");
+  const close = useUi((s) => s.close);
+  return (
+    <Dialog open={open} onClose={close} title="New issue" width={600}>
+      <Body />
     </Dialog>
   );
 }

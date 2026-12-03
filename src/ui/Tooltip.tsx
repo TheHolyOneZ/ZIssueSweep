@@ -5,76 +5,115 @@ import {
   offset,
   type Placement,
   shift,
-  useDismiss,
   useFloating,
-  useFocus,
-  useHover,
-  useInteractions,
-  useRole,
 } from "@floating-ui/react";
-import { AnimatePresence, motion } from "motion/react";
-import { cloneElement, isValidElement, type ReactElement, type ReactNode, useState } from "react";
-import { Kbd } from "./Bits";
-import s from "./Popover.module.css";
+import {
+  cloneElement,
+  type FocusEvent,
+  isValidElement,
+  type KeyboardEvent,
+  type PointerEvent,
+  type ReactElement,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
+import { Kbd } from "./Kbd";
 
-export function Tooltip({
-  label,
-  kbd,
-  side = "bottom",
-  children,
-  delay = 380,
-}: {
+interface Props {
   label: ReactNode;
-  kbd?: string;
-  side?: Placement;
+  keys?: string;
+  placement?: Placement;
   children: ReactElement;
-  delay?: number;
-}) {
-  const [open, setOpen] = useState(false);
-  const { refs, floatingStyles, context, placement } = useFloating({
-    open,
-    onOpenChange: setOpen,
-    placement: side,
-    middleware: [offset(7), flip(), shift({ padding: 8 })],
-    whileElementsMounted: autoUpdate,
-  });
-  const hover = useHover(context, { delay: { open: delay, close: 0 }, move: false });
-  const focus = useFocus(context);
-  const dismiss = useDismiss(context);
-  const role = useRole(context, { role: "tooltip" });
-  const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, dismiss, role]);
+  disabled?: boolean;
+}
+
+type Handler<E> = ((e: E) => void) | undefined;
+
+export function Tooltip({ label, keys, placement = "bottom", children, disabled }: Props) {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const id = useId();
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   if (!isValidElement(children)) return children;
-  const dir = placement.split("-")[0];
-  const from =
-    dir === "top" ? { y: 4 } : dir === "bottom" ? { y: -4 } : dir === "left" ? { x: 4 } : { x: -4 };
+  const child = children as ReactElement<Record<string, unknown>>;
+  const props = child.props;
+  const show = (el: HTMLElement, delay: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setAnchor(el), delay);
+  };
+  const hide = () => {
+    window.clearTimeout(timer.current);
+    setAnchor(null);
+  };
+  const open = !!anchor && !disabled;
   return (
     <>
-      {cloneElement(children as ReactElement<Record<string, unknown>>, {
-        ref: refs.setReference,
-        ...getReferenceProps((children.props ?? {}) as Record<string, unknown>),
+      {cloneElement(child, {
+        onPointerEnter: (e: PointerEvent<HTMLElement>) => {
+          (props.onPointerEnter as Handler<typeof e>)?.(e);
+          if (e.pointerType !== "touch") show(e.currentTarget, 420);
+        },
+        onPointerLeave: (e: PointerEvent<HTMLElement>) => {
+          (props.onPointerLeave as Handler<typeof e>)?.(e);
+          hide();
+        },
+        onPointerDown: (e: PointerEvent<HTMLElement>) => {
+          (props.onPointerDown as Handler<typeof e>)?.(e);
+          hide();
+        },
+        onFocus: (e: FocusEvent<HTMLElement>) => {
+          (props.onFocus as Handler<typeof e>)?.(e);
+          if (e.currentTarget.matches(":focus-visible")) show(e.currentTarget, 0);
+        },
+        onBlur: (e: FocusEvent<HTMLElement>) => {
+          (props.onBlur as Handler<typeof e>)?.(e);
+          hide();
+        },
+        onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
+          (props.onKeyDown as Handler<typeof e>)?.(e);
+          if (e.key === "Escape" && anchor) hide();
+        },
+        "aria-describedby": open ? id : props["aria-describedby"],
       })}
-      <FloatingPortal>
-        <AnimatePresence>
-          {open && (
-            <div
-              ref={refs.setFloating}
-              style={{ ...floatingStyles, zIndex: 1000 }}
-              {...getFloatingProps()}
-            >
-              <motion.div
-                className={s.tooltip}
-                initial={{ opacity: 0, scale: 0.94, ...from }}
-                animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
-                exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.08 } }}
-                transition={{ type: "spring", stiffness: 600, damping: 34 }}
-              >
-                {label}
-                {kbd && <Kbd size="sm">{kbd}</Kbd>}
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
-      </FloatingPortal>
+      {open && <Bubble anchor={anchor} id={id} placement={placement} label={label} keys={keys} />}
     </>
+  );
+}
+
+function Bubble({
+  anchor,
+  id,
+  placement,
+  label,
+  keys,
+}: {
+  anchor: HTMLElement;
+  id: string;
+  placement: Placement;
+  label: ReactNode;
+  keys?: string;
+}) {
+  const { refs, floatingStyles } = useFloating({
+    placement,
+    elements: { reference: anchor },
+    whileElementsMounted: autoUpdate,
+    middleware: [offset(7), flip(), shift({ padding: 8 })],
+  });
+  return (
+    <FloatingPortal>
+      <div
+        ref={refs.setFloating}
+        id={id}
+        role="tooltip"
+        style={floatingStyles}
+        className="chrome pointer-events-none z-[90] flex items-center gap-2 rounded-sm bg-raised px-2 py-1 text-xs font-[550] text-text-1 shadow-float [font-stretch:94%]"
+      >
+        {label}
+        {keys && <Kbd keys={keys} />}
+      </div>
+    </FloatingPortal>
   );
 }

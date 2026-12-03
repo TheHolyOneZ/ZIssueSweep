@@ -1,0 +1,64 @@
+[
+  {
+    "input": "repo:zbot -label:wontfix crash",
+    "tokens": [
+      { "kind": "qualifier", "key": "repo", "value": "zbot", "negated": false, "start": 0, "end": 9, "valid": true },
+      { "kind": "qualifier", "key": "label", "value": "wontfix", "negated": true, "start": 10, "end": 24, "valid": true },
+      { "kind": "text", "key": null, "value": "crash", "negated": false, "start": 25, "end": 30, "valid": true }
+    ]
+  },
+  {
+    "input": "label:\"good first issue\" #42",
+    "tokens": [
+      { "kind": "qualifier", "key": "label", "value": "good first issue", "negated": false, "start": 0, "end": 24, "valid": true },
+      { "kind": "number", "key": null, "value": "#42", "negated": false, "start": 25, "end": 28, "valid": true }
+    ]
+  },
+  {
+    "input": "is:unread updated:<7d sort:oldest",
+    "tokens": [
+      { "kind": "qualifier", "key": "is", "value": "unread", "negated": false, "start": 0, "end": 9, "valid": true },
+      { "kind": "qualifier", "key": "updated", "value": "<7d", "negated": false, "start": 10, "end": 21, "valid": true },
+      { "kind": "qualifier", "key": "sort", "value": "oldest", "negated": false, "start": 22, "end": 33, "valid": true }
+    ]
+  },
+  {
+    "input": "is:sleepy foo:bar \"open quote",
+    "tokens": [
+      { "kind": "qualifier", "key": "is", "value": "sleepy", "negated": false, "start": 0, "end": 9, "valid": false },
+      { "kind": "text", "key": null, "value": "foo:bar", "negated": false, "start": 10, "end": 17, "valid": false },
+      { "kind": "text", "key": null, "value": "open quote", "negated": false, "start": 18, "end": 29, "valid": true }
+    ]
+  },
+  {
+    "input": "Label:Bug review:requested checks:failing",
+    "tokens": [
+      { "kind": "qualifier", "key": "label", "value": "Bug", "negated": false, "start": 0, "end": 9, "valid": true },
+      { "kind": "qualifier", "key": "review", "value": "requested", "negated": false, "start": 10, "end": 26, "valid": true },
+      { "kind": "qualifier", "key": "checks", "value": "failing", "negated": false, "start": 27, "end": 41, "valid": true }
+    ]
+  },
+  {
+    "input": "repo: \u00fcn\u00ef",
+    "tokens": [
+      { "kind": "qualifier", "key": "repo", "value": "", "negated": false, "start": 0, "end": 5, "valid": false },
+      { "kind": "text", "key": null, "value": "\u00fcn\u00ef", "negated": false, "start": 6, "end": 9, "valid": true }
+    ]
+  },
+  {
+    "input": "planned:today has:note -planned:none planned:tomorrow",
+    "tokens": [
+      { "kind": "qualifier", "key": "planned", "value": "today", "negated": false, "start": 0, "end": 13, "valid": true },
+      { "kind": "qualifier", "key": "has", "value": "note", "negated": false, "start": 14, "end": 22, "valid": true },
+      { "kind": "qualifier", "key": "planned", "value": "none", "negated": true, "start": 23, "end": 36, "valid": true },
+      { "kind": "qualifier", "key": "planned", "value": "tomorrow", "negated": false, "start": 37, "end": 53, "valid": false }
+    ]
+  },
+  {
+    "input": "no:plan planned:2026-12-24",
+    "tokens": [
+      { "kind": "qualifier", "key": "no", "value": "plan", "negated": false, "start": 0, "end": 7, "valid": true },
+      { "kind": "qualifier", "key": "planned", "value": "2026-12-24", "negated": false, "start": 8, "end": 26, "valid": true }
+    ]
+  }
+]

@@ -1,368 +1,149 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "motion/react";
-import { useMemo, useState } from "react";
-import type { SweepReport } from "@/bindings/SweepReport";
-import type { Viewer } from "@/bindings/Viewer";
-import { api, errorMessage, openExternal } from "@/lib/api";
-import { rng } from "@/lib/mock/data";
-import { qk, refreshLists, useAuth } from "@/lib/queries";
-import { useSweep } from "@/stores/ui";
-import { Avatar, RollingNumber } from "@/ui/Bits";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Logo } from "@/app/Logo";
+import { go } from "@/app/nav";
+import { useHints } from "@/app/stores";
+import { useSyncState } from "@/data/hooks";
+import { commands } from "@/data/ipc";
+import { AddAccount } from "@/features/accounts/AddAccount";
+import { startTour } from "@/features/tour/Tour";
+import { gsap } from "@/motion/gsap";
+import { dur, moving } from "@/motion/level";
 import { Button } from "@/ui/Button";
-import { TextField } from "@/ui/Controls";
-import { Icon, Logo } from "@/ui/icons";
-import { Background } from "../shell/Background";
-import s from "./Onboarding.module.css";
+import { cn } from "@/ui/cx";
+import { RadarScope } from "@/ui/RadarScope";
+import { Ticks } from "@/ui/Ticks";
 
 type Step = "welcome" | "connect" | "sweep";
 
-function Radar({ speed, found }: { speed: number; found: number }) {
-  const dots = useMemo(() => {
-    const r = rng(42);
-    return Array.from({ length: 34 }, (_, i) => {
-      const angle = r() * Math.PI * 2;
-      const dist = 0.18 + r() * 0.3;
-      return {
-        i,
-        x: 50 + Math.cos(angle) * dist * 100,
-        y: 50 + Math.sin(angle) * dist * 100,
-        hue: Math.floor(r() * 360),
-        delay: (angle / (Math.PI * 2)) * speed,
-      };
-    });
-  }, [speed]);
+const PHASES: Record<string, string> = {
+  idle: "Getting ready",
+  discover: "Finding your repositories",
+  probe: "Checking which ones changed",
+  fetch: "Fetching issues and pull requests",
+  reconcile: "Tidying up",
+  history: "Loading closed history",
+  prefetch: "Preloading unread items",
+};
+
+function FirstSweep() {
+  const { data: sync } = useSyncState();
+  const done = !!sync?.last && !sync.running;
+  const frac = sync?.running ? (sync.total ? sync.done / sync.total : 0.04) : done ? 1 : 0;
   return (
-    <div className={s.radar}>
-      {[1, 0.75, 0.5, 0.25].map((f) => (
-        <span key={f} className={s.ring} style={{ inset: `${(1 - f) * 50}%` }} />
-      ))}
-      <span className={s.cross} style={{ left: "50%", top: 0, bottom: 0, width: 1 }} />
-      <span className={s.cross} style={{ top: "50%", left: 0, right: 0, height: 1 }} />
-      <motion.div
-        className={s.cone}
-        animate={{ rotate: 360 }}
-        transition={{ duration: speed, ease: "linear", repeat: Number.POSITIVE_INFINITY }}
-        style={{
-          maskImage: "radial-gradient(circle, #000 69%, transparent 70.5%)",
-          WebkitMaskImage: "radial-gradient(circle, #000 69%, transparent 70.5%)",
-        }}
-      />
-      <motion.span
-        className={s.beam}
-        animate={{ rotate: 360 }}
-        transition={{ duration: speed, ease: "linear", repeat: Number.POSITIVE_INFINITY }}
-      />
-      {dots.slice(0, Math.max(10, found)).map((d) => (
-        <motion.span
-          key={d.i}
-          className={s.dot}
-          style={{
-            left: `${d.x}%`,
-            top: `${d.y}%`,
-            background: `oklch(0.78 0.15 ${d.hue})`,
-            boxShadow: `0 0 12px oklch(0.78 0.15 ${d.hue})`,
+    <div className="flex flex-col gap-6">
+      <div>
+        <h2 className="display text-3xl text-text-1">{done ? "Your inbox is ready" : "Sweeping GitHub"}</h2>
+        <p className="mt-2 text-md text-text-2">
+          {done
+            ? `Checked ${sync?.last?.reposChecked ?? 0} repositories. From now on ZIssueSweep sweeps every few minutes in the background.`
+            : `${PHASES[sync?.phase ?? "idle"]}${sync?.current ? `: ${sync.current}` : ""}. The first sweep takes a minute or two with many repositories.`}
+        </p>
+      </div>
+      <Ticks value={frac} count={64} height={14} stretch />
+      <div className="flex items-center gap-3">
+        <Button
+          tone="signal"
+          size="lg"
+          icon="inbox"
+          disabled={!done && !sync?.last}
+          onClick={() => {
+            go({ section: "inbox", lens: "inbox", q: "", view: null, item: null }, { replace: true });
+            if (!useHints.getState().seen.tour) window.setTimeout(startTour, 700);
           }}
-          animate={{ opacity: [0.15, 1, 0.15], scale: [0.7, 1.15, 0.7] }}
-          transition={{
-            duration: speed,
-            delay: d.delay,
-            repeat: Number.POSITIVE_INFINITY,
-            ease: "easeOut",
-            times: [0, 0.04, 1],
-          }}
-        />
-      ))}
-      <div className={s.center}>
-        <motion.div
-          animate={{ scale: [1, 1.06, 1] }}
-          transition={{ duration: 2.4, repeat: Number.POSITIVE_INFINITY }}
         >
-          <Logo size={68} />
-        </motion.div>
+          Open my inbox
+        </Button>
+        {!done && (
+          <span className="text-sm text-text-3">
+            You can open it now. Items keep arriving while the sweep runs.
+          </span>
+        )}
       </div>
     </div>
   );
 }
 
-const fade = {
-  initial: { opacity: 0, x: 24, filter: "blur(6px)" },
-  animate: { opacity: 1, x: 0, filter: "blur(0px)" },
-  exit: { opacity: 0, x: -24, filter: "blur(6px)" },
-  transition: { type: "spring" as const, stiffness: 260, damping: 30 },
-};
-
 export function Onboarding() {
-  const { data: auth } = useAuth();
-  const client = useQueryClient();
-  const sweep = useSweep();
   const [step, setStep] = useState<Step>("welcome");
-  const [token, setToken] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"token" | "gh" | null>(null);
-  const [viewer, setViewer] = useState<Viewer | null>(null);
-  const [report, setReport] = useState<SweepReport | null>(null);
-
-  const startSweep = async (v: Viewer) => {
-    setViewer(v);
-    setStep("sweep");
-    try {
-      const r = await api.sweepNow(false);
-      setReport(r);
-      refreshLists(client);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  };
-
-  const connect = async (kind: "token" | "gh") => {
-    setBusy(kind);
-    setError(null);
-    try {
-      const v = kind === "gh" ? await api.importGhToken() : await api.signIn(token);
-      await startSweep(v);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const pct = sweep.total ? sweep.done / sweep.total : sweep.running ? 0.04 : report ? 1 : 0;
-  const index = step === "welcome" ? 0 : step === "connect" ? 1 : 2;
-
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!panel.current || !moving()) return;
+    gsap.fromTo(
+      panel.current.children,
+      { autoAlpha: 0, y: 12 },
+      {
+        autoAlpha: 1,
+        y: 0,
+        duration: dur(0.4),
+        stagger: 0.06,
+        ease: "sweep",
+        clearProps: "transform,opacity,visibility",
+      },
+    );
+  }, [step]);
+  const steps: Step[] = ["welcome", "connect", "sweep"];
   return (
-    <div className={s.wrap}>
-      <Background />
-      <div className={s.drag} data-tauri-drag-region />
-      <div className={s.stage}>
-        <Radar
-          speed={step === "sweep" && !report ? 1.6 : 4.2}
-          found={step === "sweep" ? Math.round(pct * 34) : 12}
-        />
-      </div>
-      <div className={s.panel}>
-        <div className={s.steps}>
-          {[0, 1, 2].map((i) => (
-            <motion.span
-              key={i}
-              className={s.stepDot}
-              animate={{
-                width: i === index ? 34 : 12,
-                background: i <= index ? "var(--accent)" : "var(--line-3)",
-              }}
-              transition={{ type: "spring", stiffness: 400, damping: 30 }}
+    <div className="relative grid min-h-0 flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+      <div className="relative z-[1] flex min-h-0 flex-col overflow-y-auto px-[8vw] py-12 [&>:first-child]:mt-auto [&>:last-child]:mb-auto">
+        <div
+          role="group"
+          className="mb-10 flex items-center gap-2"
+          aria-label={`Step ${steps.indexOf(step) + 1} of 3`}
+        >
+          {steps.map((s, i) => (
+            <span
+              key={s}
+              className={cn(
+                "h-1 rounded-full transition-all duration-300",
+                i <= steps.indexOf(step) ? "w-8 bg-signal" : "w-4 bg-line-3",
+              )}
             />
           ))}
         </div>
-        <AnimatePresence mode="wait">
+        <div ref={panel} className="flex max-w-[520px] flex-col gap-6">
           {step === "welcome" && (
-            <motion.div key="welcome" {...fade}>
-              <div className={s.kicker}>ZIssueSweep</div>
-              <h1 className={s.h1}>
-                Every issue.
-                <br />
-                Every repo.
-                <br />
-                <em>One sweep.</em>
-              </h1>
-              <p className={s.lede}>
-                GitHub buries new issues in email. ZIssueSweep checks every repository you own or
-                contribute to and puts what's new in a single inbox you can work through from the
-                keyboard.
+            <>
+              <Logo size={44} />
+              <h1 className="display text-4xl text-text-1">Every issue and pull request, in one inbox.</h1>
+              <p className="text-md leading-relaxed text-text-2">
+                ZIssueSweep checks every repository you own, maintain or contribute to, and keeps what changed
+                in one list on this computer. You sweep it with the keyboard, reply, label and merge without
+                opening GitHub.
               </p>
-              <div className={s.points}>
-                {[
-                  {
-                    icon: "sweep" as const,
-                    title: "Batched sweeps",
-                    text: "200 repos in about a dozen API calls, every few minutes.",
-                  },
-                  {
-                    icon: "reply" as const,
-                    title: "Reply without leaving",
-                    text: "Comment, quote-reply, react, label and assign in place.",
-                  },
-                  {
-                    icon: "shield" as const,
-                    title: "Private by default",
-                    text: "Your token stays in the system keychain. Nothing leaves your machine except calls to GitHub.",
-                  },
-                ].map((pt, i) => (
-                  <motion.div
-                    key={pt.title}
-                    className={s.point}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.15 + i * 0.08 }}
-                  >
-                    <i>
-                      <Icon name={pt.icon} size={15} />
-                    </i>
-                    <div>
-                      <b>{pt.title}</b>
-                      <span>{pt.text}</span>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-              <div className={s.actions}>
-                <Button
-                  variant="primary"
-                  size="lg"
-                  trailing="arrowRight"
-                  onClick={() => setStep("connect")}
-                >
-                  Connect GitHub
-                </Button>
-              </div>
-            </motion.div>
+              <Button
+                tone="signal"
+                size="lg"
+                icon="key"
+                onClick={() => setStep("connect")}
+                className="self-start"
+              >
+                Connect GitHub
+              </Button>
+            </>
           )}
           {step === "connect" && (
-            <motion.div key="connect" {...fade}>
-              <div className={s.kicker}>Step 2 · Connect</div>
-              <h1 className={s.h1} style={{ fontSize: "clamp(32px, 3.4vw, 48px)" }}>
-                Let ZIssueSweep
-                <br />
-                see your issues.
-              </h1>
-              <p className={s.lede}>
-                It needs a GitHub token with access to your repositories. The token is kept in your
-                OS keychain and only used to talk to api.github.com.
-              </p>
-              {auth?.ghAvailable && (
-                <button
-                  type="button"
-                  className={s.ghCard}
-                  onClick={() => connect("gh")}
-                  disabled={!!busy}
-                >
-                  <span className={s.ghIcon}>
-                    {busy === "gh" ? (
-                      <Icon name="refresh" size={20} />
-                    ) : (
-                      <Icon name="bolt" size={20} />
-                    )}
-                  </span>
-                  <span className={s.ghText}>
-                    <b>Use my GitHub CLI login</b>
-                    <span>Found the gh CLI on this machine. One click, no copy-paste.</span>
-                  </span>
-                  <Icon name="arrowRight" size={18} />
-                </button>
-              )}
-              {auth?.ghAvailable && <div className={s.or}>or paste a token</div>}
-              <div className={s.tokenRow}>
-                <TextField
-                  icon="lock"
-                  type="password"
-                  placeholder="ghp_… or github_pat_…"
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && token.trim() && connect("token")}
-                  autoFocus={!auth?.ghAvailable}
-                />
-                <Button
-                  variant="primary"
-                  size="lg"
-                  busy={busy === "token"}
-                  disabled={!token.trim() || !!busy}
-                  onClick={() => connect("token")}
-                >
-                  Connect
-                </Button>
-              </div>
-              {error && (
-                <motion.div
-                  className={s.error}
-                  initial={{ opacity: 0, y: -4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                >
-                  {error}
-                </motion.div>
-              )}
-              <div className={s.help}>
-                <button
-                  type="button"
-                  onClick={() =>
-                    openExternal(
-                      "https://github.com/settings/tokens/new?scopes=repo,read:org&description=ZIssueSweep",
-                    )
-                  }
-                >
-                  Create a classic token
-                </button>{" "}
-                with the <code>repo</code> and <code>read:org</code> scopes, or a fine-grained token
-                with <code>Issues: read & write</code> and <code>Metadata: read</code> on all
-                repositories.
-              </div>
-            </motion.div>
-          )}
-          {step === "sweep" && (
-            <motion.div key="sweep" {...fade}>
-              <div className={s.kicker}>Step 3 · First sweep</div>
-              <h1 className={s.h1} style={{ fontSize: "clamp(32px, 3.4vw, 48px)" }}>
-                {report
-                  ? "All swept."
-                  : sweep.phase === "discover"
-                    ? "Finding your repos…"
-                    : "Sweeping…"}
-              </h1>
-              {viewer && (
-                <p className={s.lede} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <Avatar login={viewer.login} url={viewer.avatarUrl} size={26} /> Signed in as{" "}
-                  <b style={{ color: "var(--text-0)" }}>@{viewer.login}</b>
+            <>
+              <div>
+                <h1 className="display text-3xl text-text-1">Connect your GitHub account</h1>
+                <p className="mt-2 text-md text-text-2">
+                  The token stays in your system keychain. Requests go straight from this app to GitHub.
                 </p>
-              )}
-              {!report && !error && (
-                <div className={s.progress}>
-                  <div className={s.track}>
-                    <motion.div
-                      className={s.fill}
-                      animate={{ width: `${Math.max(4, pct * 100)}%` }}
-                      transition={{ type: "spring", stiffness: 80, damping: 20 }}
-                    />
-                  </div>
-                  <div className={s.progressText}>
-                    <span>{sweep.current ?? "contacting GitHub"}</span>
-                    <span>
-                      {sweep.done}/{sweep.total || "…"}
-                    </span>
-                  </div>
-                </div>
-              )}
-              {report && (
-                <div className={s.stats}>
-                  <div className={s.stat}>
-                    <b>
-                      <RollingNumber value={report.reposSwept} />
-                    </b>
-                    <span>repositories</span>
-                  </div>
-                  <div className={s.stat}>
-                    <b>
-                      <RollingNumber value={report.issuesTouched} />
-                    </b>
-                    <span>issues gathered</span>
-                  </div>
-                </div>
-              )}
-              {error && <div className={s.error}>{error}</div>}
-              <div className={s.actions}>
-                <Button
-                  variant={report ? "primary" : "secondary"}
-                  size="lg"
-                  trailing="arrowRight"
-                  onClick={() => client.invalidateQueries({ queryKey: qk.auth })}
-                >
-                  {report || error ? "Open my inbox" : "Open inbox now"}
-                </Button>
-                {!report && !error && (
-                  <span className={s.hint}>The sweep keeps running in the background.</span>
-                )}
               </div>
-            </motion.div>
+              <AddAccount
+                onDone={() => {
+                  setStep("sweep");
+                  void commands.sweepNow(false);
+                }}
+              />
+            </>
           )}
-        </AnimatePresence>
+          {step === "sweep" && <FirstSweep />}
+        </div>
+      </div>
+      <div aria-hidden className="pointer-events-none absolute inset-0 lg:relative">
+        <div className="absolute top-1/2 left-1/2 aspect-square h-[min(110%,920px)] -translate-x-1/2 -translate-y-1/2 opacity-40 lg:opacity-100">
+          <RadarScope targets={step === "welcome" ? 3 : 7} speed={step === "sweep" ? 1.1 : 0.55} />
+        </div>
       </div>
     </div>
   );

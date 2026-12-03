@@ -1,138 +1,183 @@
-import { motion } from "motion/react";
-import { useMemo, useState } from "react";
-import type { ActivityEntry } from "@/bindings/ActivityEntry";
-import { useActivity, useSweepNow } from "@/lib/queries";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { useMemo, useRef, useState } from "react";
+import { repoLabel, useLook } from "@/app/look";
+import { go } from "@/app/nav";
+import type { ActivityEntry, ChangeKind } from "@/bindings";
+import { useActivity } from "@/data/hooks";
+import { Icon, type IconName } from "@/icons/Icon";
 import { ago, dayLabel, fullDate } from "@/lib/time";
-import { useUi } from "@/stores/ui";
-import { RepoDot, Skeleton } from "@/ui/Bits";
 import { Button } from "@/ui/Button";
-import { Segmented } from "@/ui/Controls";
-import { Icon, type IconName } from "@/ui/icons";
-import { EmptyState } from "../inbox/Empty";
-import p from "../Page.module.css";
-import s from "./Activity.module.css";
+import { cn } from "@/ui/cx";
+import { Empty, Skeleton } from "@/ui/Empty";
+import { SectionTitle } from "@/ui/Flair";
 
-const META: Record<string, { icon: IconName; verb: string }> = {
-  newIssue: { icon: "issueOpen", verb: "opened" },
-  newComment: { icon: "comment", verb: "commented on" },
-  closed: { icon: "issueDone", verb: "closed" },
-  reopened: { icon: "refresh", verb: "reopened" },
+const FILTERS: { id: string; label: string; kinds: ChangeKind[]; mentions?: boolean }[] = [
+  { id: "all", label: "Everything", kinds: [] },
+  { id: "new", label: "New items", kinds: ["newItem"] },
+  { id: "comments", label: "Comments", kinds: ["newComment"] },
+  { id: "done", label: "Closed and merged", kinds: ["closed", "merged", "reopened"] },
+  { id: "reviews", label: "Reviews", kinds: ["reviewRequested", "reviewSubmitted", "checksFailed"] },
+  { id: "mentions", label: "Mentions", kinds: [], mentions: true },
+  { id: "rules", label: "Rules", kinds: ["ruleFired"] },
+];
+
+const LOOK: Record<ChangeKind, { icon: IconName; verb: string; tone: string }> = {
+  newItem: { icon: "plus", verb: "opened", tone: "text-open" },
+  newComment: { icon: "comment", verb: "commented on", tone: "text-text-2" },
+  closed: { icon: "issueClosed", verb: "closed", tone: "text-done" },
+  reopened: { icon: "issueOpen", verb: "reopened", tone: "text-open" },
+  merged: { icon: "prMerged", verb: "merged", tone: "text-done" },
+  labeled: { icon: "label", verb: "labeled", tone: "text-text-2" },
+  assigned: { icon: "assign", verb: "assigned", tone: "text-text-2" },
+  reviewRequested: { icon: "eye", verb: "asked for a review on", tone: "text-signal-text" },
+  reviewSubmitted: { icon: "approve", verb: "reviewed", tone: "text-open" },
+  checksFailed: { icon: "x", verb: "Checks failed on", tone: "text-danger" },
+  ruleFired: { icon: "rules", verb: "ran on", tone: "text-signal-text" },
 };
 
-export function ActivityPage() {
-  const { data, isLoading } = useActivity();
-  const [filter, setFilter] = useState<"all" | "issues" | "comments" | "closed" | "mentions">(
-    "all",
-  );
-  const sweepNow = useSweepNow();
-  const groups = useMemo(() => {
-    const list = (data ?? []).filter((e) => {
-      if (filter === "issues") return e.event.kind === "newIssue";
-      if (filter === "comments") return e.event.kind === "newComment";
-      if (filter === "closed") return e.event.kind === "closed" || e.event.kind === "reopened";
-      if (filter === "mentions") return e.event.mentionsViewer;
-      return true;
-    });
-    const map = new Map<string, ActivityEntry[]>();
-    for (const e of list) {
-      const label = dayLabel(e.event.at);
-      map.set(label, [...(map.get(label) ?? []), e]);
+type Row = { type: "day"; label: string } | { type: "entry"; e: ActivityEntry };
+
+export function ActivityScreen() {
+  const showOwner = useLook((l) => l.owner);
+  const [filter, setFilter] = useState("all");
+  const [limit, setLimit] = useState(300);
+  const f = FILTERS.find((x) => x.id === filter)!;
+  const { data, isPending, isFetching } = useActivity({
+    kinds: f.kinds,
+    mentionsOnly: !!f.mentions,
+    beforeId: null,
+    limit,
+  });
+  const rows = useMemo(() => {
+    const out: Row[] = [];
+    let last = "";
+    for (const e of data ?? []) {
+      const label = dayLabel(e.at);
+      if (label !== last) {
+        out.push({ type: "day", label });
+        last = label;
+      }
+      out.push({ type: "entry", e });
     }
-    return [...map.entries()];
-  }, [data, filter]);
+    return out;
+  }, [data]);
+  const scroller = useRef<HTMLDivElement>(null);
+  const virt = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: (i) => (rows[i]?.type === "day" ? 44 : 52),
+    overscan: 12,
+  });
   return (
-    <div className={p.page} style={{ maxWidth: 900 }}>
-      <div className={p.head}>
-        <div>
-          <div className={p.kicker}>Activity</div>
-          <h1 className={p.title}>What the sweeps caught.</h1>
-          <p className={p.lede}>
-            Every new issue and reply ZIssueSweep has picked up across your repositories, newest
-            first.
-          </p>
-        </div>
-        <div className={p.headActions}>
-          <Segmented
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { value: "all", label: "All" },
-              { value: "issues", label: "Issues" },
-              { value: "comments", label: "Replies" },
-              { value: "closed", label: "Closed" },
-              { value: "mentions", label: "Mentions", icon: "at" },
-            ]}
-          />
-        </div>
-      </div>
-      {isLoading ? (
-        <div className={s.feed}>
-          {Array.from({ length: 6 }, (_, i) => (
-            <Skeleton key={i} height={52} style={{ borderRadius: 12 }} />
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
+      <header className="chrome flex shrink-0 flex-col gap-4 px-10 pt-8 pb-4">
+        <SectionTitle text="Activity" />
+        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
+          {FILTERS.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              role="radio"
+              aria-checked={filter === x.id}
+              onClick={() => setFilter(x.id)}
+              className={cn(
+                "h-7 rounded-full px-3 text-xs font-[550] transition-[background-color,color,box-shadow] duration-150 [font-stretch:92%]",
+                filter === x.id
+                  ? "bg-signal-soft text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]"
+                  : "text-text-2 shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-text-1",
+              )}
+            >
+              {x.label}
+            </button>
           ))}
         </div>
-      ) : groups.length === 0 ? (
-        <div style={{ position: "relative", height: 420 }}>
-          <EmptyState
-            icon="pulse"
+      </header>
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
+        {isPending ? (
+          <div className="flex flex-col gap-3 px-2 pt-2">
+            {Array.from({ length: 8 }, (_, i) => (
+              <Skeleton key={i} className="h-9 w-full" />
+            ))}
+          </div>
+        ) : rows.length === 0 ? (
+          <Empty
+            icon="activity"
             title="No activity yet"
-            body="When a sweep finds new issues or replies, they show up here."
-          >
-            <Button variant="secondary" icon="sweep" onClick={() => sweepNow.mutate(false)}>
-              Sweep now
+            body="Changes the sweeper sees, like new comments, closes and review requests, are logged here for 90 days."
+            className="pt-20"
+          />
+        ) : (
+          <div className="relative max-w-[920px]" style={{ height: virt.getTotalSize() }}>
+            {virt.getVirtualItems().map((v) => {
+              const row = rows[v.index]!;
+              if (row.type === "day")
+                return (
+                  <div
+                    key={v.key}
+                    className="chrome absolute inset-x-0 flex items-end px-2 pb-2 text-xs font-[650] text-text-3"
+                    style={{ top: v.start, height: v.size }}
+                  >
+                    {row.label}
+                  </div>
+                );
+              const e = row.e;
+              const look = LOOK[e.kind];
+              return (
+                <button
+                  key={v.key}
+                  type="button"
+                  onClick={() =>
+                    e.item.id != null &&
+                    go({ section: "inbox", lens: "all", q: "", view: null, item: e.item.id })
+                  }
+                  className="group/a absolute inset-x-0 flex items-center gap-3 rounded-sm px-2 text-left hover:bg-hover"
+                  style={{ top: v.start, height: v.size }}
+                >
+                  <span
+                    className={cn(
+                      "grid size-7 shrink-0 place-items-center rounded-full bg-raised shadow-[inset_0_0_0_1px_var(--line-1)]",
+                      look.tone,
+                    )}
+                  >
+                    <Icon name={look.icon} size={14} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm text-text-2">
+                      {e.kind === "ruleFired" ? (
+                        <>
+                          Rule <b className="font-[600] text-text-1">{e.detail}</b> ran on
+                        </>
+                      ) : e.kind === "checksFailed" ? (
+                        "Checks failed on"
+                      ) : (
+                        <>
+                          <b className="font-[600] text-text-1">{e.actor ?? "Someone"}</b> {look.verb}
+                          {e.kind === "labeled" && e.detail ? ` with ${e.detail}` : ""}
+                        </>
+                      )}{" "}
+                      <span className="text-text-1">{e.item.title}</span>
+                    </span>
+                    <span className="mono block truncate text-[11px] text-text-3">
+                      {repoLabel(e.item.repoFullName, showOwner)} #{e.item.number}
+                      {e.mentionsMe && <span className="ml-2 font-sans text-signal-text">mentions you</span>}
+                    </span>
+                  </span>
+                  <span className="num shrink-0 text-xs text-text-3" title={fullDate(e.at)}>
+                    {ago(e.at)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {data && data.length >= limit && (
+          <div className="mt-4 flex justify-center">
+            <Button size="sm" loading={isFetching} onClick={() => setLimit((l) => l + 300)}>
+              Show older activity
             </Button>
-          </EmptyState>
-        </div>
-      ) : (
-        <div className={s.feed}>
-          {groups.map(([day, entries]) => (
-            <section key={day} className={s.day}>
-              <h3>{day}</h3>
-              <div className={s.list}>
-                {entries.map((e, i) => {
-                  const meta = META[e.event.kind] ?? META.newComment;
-                  return (
-                    <motion.button
-                      key={e.id}
-                      type="button"
-                      className={s.entry}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: Math.min(i, 15) * 0.025 }}
-                      onClick={() =>
-                        useUi.setState({ section: "inbox", selectedId: e.event.issueId })
-                      }
-                    >
-                      <span className={s.glyph} data-kind={e.event.kind}>
-                        <Icon name={meta?.icon ?? "comment"} size={16} />
-                      </span>
-                      <span className={s.main}>
-                        <div className={s.what}>
-                          <b>{e.event.actor ?? "Someone"}</b> {meta?.verb}{" "}
-                          <span className={s.repo}>
-                            <RepoDot fullName={e.event.repoFullName} size={6} />
-                            {e.event.repoFullName}#{e.event.number}
-                          </span>
-                          {e.event.mentionsViewer && (
-                            <span className={s.mention}>
-                              <Icon name="at" size={10} stroke={2.2} />
-                              you
-                            </span>
-                          )}
-                        </div>
-                        <div className={s.title}>{e.event.title}</div>
-                      </span>
-                      <span className={s.time} title={fullDate(e.event.at)}>
-                        {ago(e.event.at)}
-                      </span>
-                    </motion.button>
-                  );
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

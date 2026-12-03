@@ -1,0 +1,107 @@
+---
+source: crates/zis-github/src/tests.rs
+expression: "docs::item_detail(Caps::default())"
+---
+query ItemDetail($id: ID!, $after: String, $cw: Int!) {
+  rateLimit { cost remaining resetAt limit }
+  node(id: $id) {
+    __typename
+    ... on Issue {
+      ...IssueCore bodyHTML
+      reactionGroups { content viewerHasReacted reactors { totalCount } }
+      allComments: comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ...CommentFull } }
+      timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_EVENT,
+      UNASSIGNED_EVENT, CLOSED_EVENT, REOPENED_EVENT, RENAMED_TITLE_EVENT, CROSS_REFERENCED_EVENT, MILESTONED_EVENT,
+      DEMILESTONED_EVENT]) { nodes { __typename ...Events } }
+    }
+    ... on PullRequest {
+      ...PrCore bodyHTML
+      reactionGroups { content viewerHasReacted reactors { totalCount } }
+      allComments: comments(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { ...CommentFull } }
+      timelineItems(last: 100, itemTypes: [LABELED_EVENT, UNLABELED_EVENT, ASSIGNED_EVENT,
+      UNASSIGNED_EVENT, CLOSED_EVENT, REOPENED_EVENT, RENAMED_TITLE_EVENT, CROSS_REFERENCED_EVENT, MILESTONED_EVENT,
+      DEMILESTONED_EVENT, REVIEW_REQUESTED_EVENT, MERGED_EVENT, READY_FOR_REVIEW_EVENT, CONVERT_TO_DRAFT_EVENT,
+      HEAD_REF_FORCE_PUSHED_EVENT]) { nodes { __typename ...PrEvents } }
+      reviews(last: 50) { nodes { id state body bodyHTML submittedAt url author { ...A } } }
+      checks: statusCheckRollup { state contexts(first: 100) { nodes { __typename
+        ... on CheckRun { name status conclusion detailsUrl startedAt completedAt title }
+        ... on StatusContext { context state targetUrl description createdAt } } } }
+      repository { mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed }
+    }
+  }
+}
+fragment IssueCore on Issue {
+  id number url title body state stateReason createdAt updatedAt closedAt locked authorAssociation
+  viewerCanUpdate viewerDidAuthor
+  author { ...A }
+  repository { id nameWithOwner }
+  milestone { id number title state dueOn description }
+  labels(first: 20) { nodes { id name color description } }
+  assignees(first: 10) { nodes { login avatarUrl } }
+  comments(last: $cw) { totalCount nodes { ...CommentCore } }
+  reactions { totalCount }
+}
+fragment PrCore on PullRequest {
+  id number url title body state createdAt updatedAt closedAt mergedAt locked authorAssociation
+  viewerCanUpdate viewerDidAuthor
+  author { ...A }
+  repository { id nameWithOwner viewerPermission }
+  milestone { id number title state dueOn description }
+  labels(first: 20) { nodes { id name color description } }
+  assignees(first: 10) { nodes { login avatarUrl } }
+  comments(last: $cw) { totalCount nodes { ...CommentCore } }
+  reactions { totalCount }
+  isDraft baseRefName headRefName headRefOid mergeable mergeStateStatus reviewDecision
+  additions deletions changedFiles
+  commits { totalCount }
+  autoMergeRequest { enabledAt }
+  reviewRequests(first: 10) {
+    nodes { requestedReviewer { __typename
+      ... on User { login } ... on Team { slug organization { login } } ... on Bot { login } ... on Mannequin { login } } }
+  }
+  latestOpinionatedReviews(first: 10) { nodes { id state submittedAt url author { ...A } } }
+  statusCheckRollup { state }
+}
+fragment CommentCore on IssueComment {
+  id url body createdAt updatedAt lastEditedAt isMinimized minimizedReason authorAssociation
+  viewerCanUpdate viewerCanDelete viewerDidAuthor
+  author { ...A }
+}
+fragment CommentFull on IssueComment {
+  ...CommentCore bodyHTML
+  reactionGroups { content viewerHasReacted reactors { totalCount } }
+}
+fragment Events on IssueTimelineItems {
+  ... on LabeledEvent { id createdAt actor { login } label { name color description } }
+  ... on UnlabeledEvent { id createdAt actor { login } label { name color description } }
+  ... on AssignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+  ... on UnassignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+  ... on ClosedEvent { id createdAt actor { login } stateReason }
+  ... on ReopenedEvent { id createdAt actor { login } }
+  ... on RenamedTitleEvent { id createdAt actor { login } previousTitle currentTitle }
+  ... on CrossReferencedEvent { id createdAt actor { login } source { __typename
+      ... on Issue { id number title state url repository { nameWithOwner } }
+      ... on PullRequest { id number title state url repository { nameWithOwner } } } }
+  ... on MilestonedEvent { id createdAt actor { login } milestoneTitle }
+  ... on DemilestonedEvent { id createdAt actor { login } milestoneTitle }
+}
+fragment PrEvents on PullRequestTimelineItems {
+  ... on LabeledEvent { id createdAt actor { login } label { name color description } }
+  ... on UnlabeledEvent { id createdAt actor { login } label { name color description } }
+  ... on AssignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+  ... on UnassignedEvent { id createdAt actor { login } assignee { ... on User { login } ... on Bot { login } ... on Mannequin { login } } }
+  ... on ClosedEvent { id createdAt actor { login } }
+  ... on ReopenedEvent { id createdAt actor { login } }
+  ... on RenamedTitleEvent { id createdAt actor { login } previousTitle currentTitle }
+  ... on CrossReferencedEvent { id createdAt actor { login } source { __typename
+      ... on Issue { id number title state url repository { nameWithOwner } }
+      ... on PullRequest { id number title state url repository { nameWithOwner } } } }
+  ... on MilestonedEvent { id createdAt actor { login } milestoneTitle }
+  ... on DemilestonedEvent { id createdAt actor { login } milestoneTitle }
+  ... on ReviewRequestedEvent { id createdAt actor { login } requestedReviewer { ... on User { login } ... on Team { slug } ... on Bot { login } } }
+  ... on MergedEvent { id createdAt actor { login } commit { abbreviatedOid } }
+  ... on ReadyForReviewEvent { id createdAt actor { login } }
+  ... on ConvertToDraftEvent { id createdAt actor { login } }
+  ... on HeadRefForcePushedEvent { id createdAt actor { login } }
+}
+fragment A on Actor { login avatarUrl }

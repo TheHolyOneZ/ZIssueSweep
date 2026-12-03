@@ -1,4 +1,4 @@
-import type { ReactionContent } from "@/bindings/ReactionContent";
+import type { ReactionContent } from "@/bindings";
 
 export const REACTIONS: { content: ReactionContent; emoji: string; label: string }[] = [
   { content: "THUMBS_UP", emoji: "👍", label: "Thumbs up" },

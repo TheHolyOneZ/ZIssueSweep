@@ -1,0 +1,76 @@
+{
+  "data": {
+    "rateLimit": { "cost": 1, "remaining": 4800, "resetAt": "2030-01-01T00:00:00Z", "limit": 5000 },
+    "node": {
+      "__typename": "PullRequest",
+      "id": "PR_1",
+      "number": 42,
+      "url": "https://github.com/acme/zbot/pull/42",
+      "title": "Faster sweeps",
+      "body": "Speeds up the probe",
+      "bodyHTML": "<p>Speeds up the probe</p>",
+      "state": "OPEN",
+      "createdAt": "2026-11-28T10:00:00Z",
+      "updatedAt": "2026-11-30T10:00:00Z",
+      "closedAt": null,
+      "mergedAt": null,
+      "locked": false,
+      "authorAssociation": "MEMBER",
+      "viewerCanUpdate": true,
+      "viewerDidAuthor": false,
+      "author": { "login": "helper", "avatarUrl": "https://avatars/helper" },
+      "repository": {
+        "id": "R1", "nameWithOwner": "acme/zbot", "viewerPermission": "ADMIN",
+        "mergeCommitAllowed": false, "squashMergeAllowed": true, "rebaseMergeAllowed": false
+      },
+      "milestone": null,
+      "labels": { "nodes": [{ "id": "L1", "name": "perf", "color": "fbca04", "description": null }] },
+      "assignees": { "nodes": [] },
+      "comments": { "totalCount": 1, "nodes": [] },
+      "reactions": { "totalCount": 0 },
+      "isDraft": false,
+      "baseRefName": "main",
+      "headRefName": "fast",
+      "headRefOid": "abc123",
+      "mergeable": "MERGEABLE",
+      "mergeStateStatus": "CLEAN",
+      "reviewDecision": "REVIEW_REQUIRED",
+      "additions": 40,
+      "deletions": 12,
+      "changedFiles": 3,
+      "commits": { "totalCount": 2 },
+      "autoMergeRequest": null,
+      "reviewRequests": { "nodes": [
+        { "requestedReviewer": { "__typename": "User", "login": "me" } },
+        { "requestedReviewer": { "__typename": "Team", "slug": "core", "organization": { "login": "acme" } } }
+      ] },
+      "latestOpinionatedReviews": { "nodes": [] },
+      "statusCheckRollup": { "state": "FAILURE" },
+      "reactionGroups": [{ "content": "ROCKET", "viewerHasReacted": true, "reactors": { "totalCount": 2 } }],
+      "allComments": {
+        "pageInfo": { "hasNextPage": false, "endCursor": null },
+        "nodes": [{
+          "id": "C1", "url": "https://github.com/acme/zbot/pull/42#c1", "body": "Looks good",
+          "bodyHTML": "<p>Looks good</p>", "createdAt": "2026-11-29T10:00:00Z", "updatedAt": "2026-11-29T10:00:00Z",
+          "lastEditedAt": null, "isMinimized": false, "minimizedReason": null, "authorAssociation": "NONE",
+          "viewerCanUpdate": false, "viewerCanDelete": false, "viewerDidAuthor": false,
+          "author": { "login": "reviewer", "avatarUrl": "" },
+          "reactionGroups": []
+        }]
+      },
+      "timelineItems": { "nodes": [
+        { "__typename": "LabeledEvent", "id": "E1", "createdAt": "2026-11-28T11:00:00Z", "actor": { "login": "helper" },
+          "label": { "name": "perf", "color": "fbca04", "description": null } },
+        { "__typename": "ReviewRequestedEvent", "id": "E2", "createdAt": "2026-11-28T12:00:00Z",
+          "actor": { "login": "helper" }, "requestedReviewer": { "login": "me" } }
+      ] },
+      "reviews": { "nodes": [] },
+      "checks": { "state": "FAILURE", "contexts": { "nodes": [
+        { "__typename": "CheckRun", "name": "test", "status": "COMPLETED", "conclusion": "FAILURE",
+          "detailsUrl": "https://ci/1", "startedAt": "2026-11-30T09:00:00Z", "completedAt": "2026-11-30T09:05:00Z", "title": "2 failed" },
+        { "__typename": "StatusContext", "context": "lint", "state": "SUCCESS", "targetUrl": null,
+          "description": "ok", "createdAt": "2026-11-30T09:00:00Z" }
+      ] } }
+    }
+  }
+}

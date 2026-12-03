@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <g transform="translate(512 512) scale(1.10074) translate(-512 -512)">
+    <rect x="105" y="105" width="814" height="814" rx="175" fill="#0B1018"/>
+  </g>
+  <g transform="translate(512 512) scale(1.10074) translate(-512 -512)" fill="#FFB020">
+    <path d="M226 211H344V241H256V329H226Z"/>
+    <path d="M798 211H680V241H768V329H798Z"/>
+    <path d="M226 797H344V767H256V679H226Z"/>
+    <path d="M798 797H680V767H768V679H798Z"/>
+    <path d="M331.0 304H634.4L587.8 354H331.0Z"/>
+    <rect x="331.0" y="666" width="373.0" height="50"/>
+    <line x1="687.2" y1="322" x2="264.1" y2="776" stroke="#FFB020" stroke-width="52" stroke-linecap="round" clip-path="url(#foot)"/>
+  </g>
+  <defs><clipPath id="foot"><rect x="331.0" y="0" width="693.0" height="716"/></clipPath></defs>
+</svg>

@@ -1,470 +1,698 @@
-use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, State};
-use tauri_plugin_autostart::ManagerExt;
-use zis_core::models::{
-    ActivityEntry, AssignableUser, BulkResult, CloseReason, Facets, IssueDetail, IssueFilter, IssuePage,
-    IssueSummary, Label, LabelInput, LensCount, NewIssueInput, Overview, ReactionContent, Repo, SavedView,
-    Settings, SweepReport, Viewer,
-};
-use zis_core::{Engine, Error, GitHub, Result};
+use tauri::{AppHandle, Manager, State};
+use zis_github::{Host, auth::DevicePoll};
+use zis_model::*;
 
-use crate::auth::{self, Storage};
-use crate::shortcut;
-use crate::state::{AppState, SweepStatus};
-use crate::sweeper;
+use crate::state::{AppState, DeviceFlow, gh_available, gh_token};
 
-type Cmd<T> = std::result::Result<T, Error>;
+type R<T> = Result<T, ApiError>;
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AuthStatus {
-    pub signed_in: bool,
-    pub viewer: Option<Viewer>,
-    pub storage: Option<Storage>,
-    pub gh_available: bool,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AppInfo {
-    pub platform: &'static str,
-    pub version: &'static str,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RepoFlags {
-    pub pinned: Option<bool>,
-    pub muted: Option<bool>,
-    pub excluded: Option<bool>,
-}
-
-fn viewer_login(state: &AppState) -> Result<String> {
-    Ok(state.store.viewer()?.map(|v| v.login).unwrap_or_default())
-}
-
-fn stale_days(state: &AppState) -> u32 {
-    state.store.settings().map(|s| s.stale_days).unwrap_or(30)
+fn store_err(e: zis_store::StoreError) -> ApiError {
+    e.into()
 }
 
 #[tauri::command]
-pub fn app_info() -> AppInfo {
-    let platform = if cfg!(target_os = "windows") {
-        "windows"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else {
-        "linux"
-    };
-    AppInfo { platform, version: env!("CARGO_PKG_VERSION") }
+#[specta::specta]
+pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
+    AppInfo {
+        version: app.package_info().version.to_string(),
+        platform: if cfg!(target_os = "windows") {
+            Platform::Windows
+        } else if cfg!(target_os = "macos") {
+            Platform::Macos
+        } else {
+            Platform::Linux
+        },
+        data_dir: state.data_dir.display().to_string(),
+        gh_available: gh_available(),
+        wayland: cfg!(target_os = "linux")
+            && (std::env::var_os("WAYLAND_DISPLAY").is_some()
+                || std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland")),
+    }
 }
 
 #[tauri::command]
-pub async fn auth_status(state: State<'_, AppState>) -> Cmd<AuthStatus> {
-    let gh_available = tauri::async_runtime::spawn_blocking(auth::gh_cli_available).await.unwrap_or(false);
-    Ok(AuthStatus {
-        signed_in: state.has_engine(),
-        viewer: if state.has_engine() { state.store.viewer()? } else { None },
-        storage: state.storage(),
-        gh_available,
+#[specta::specta]
+pub async fn cache_stats(state: State<'_, AppState>) -> R<CacheStats> {
+    state.store.cache_stats().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cache_compact(state: State<'_, AppState>) -> R<()> {
+    state.store.compact().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn cache_clear(state: State<'_, AppState>) -> R<()> {
+    state.store.clear_cache().await.map_err(store_err)?;
+    state.engine.kick();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn reset_everything(app: AppHandle) -> R<()> {
+    let state = app.state::<AppState>();
+    let accounts = state.store.accounts().await.map_err(store_err)?;
+    for a in &accounts {
+        state.engine.detach(a.id);
+    }
+    for a in &accounts {
+        if let Some(secret) = state.store.remove_account(a.id, true).await.map_err(store_err)? {
+            state.vault.delete(&secret);
+        }
+    }
+    let prev = state.store.get_settings().await.map_err(store_err)?;
+    let defaults = Settings::default();
+    if prev.autostart {
+        use tauri_plugin_autostart::ManagerExt;
+        let _ = app.autolaunch().disable();
+    }
+    if prev.global_shortcut != defaults.global_shortcut {
+        let _ = crate::shortcut::apply(&app, &defaults.global_shortcut);
+    }
+    state.store.reset_all().await.map_err(store_err)?;
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn accounts_list(state: State<'_, AppState>) -> R<Vec<Account>> {
+    state.store.accounts().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn account_add_token(state: State<'_, AppState>, host: String, token: String) -> R<Account> {
+    if token.trim().len() < 20 {
+        return Err(ApiError::validation("That doesn't look like a GitHub token"));
+    }
+    state.sign_in(&host, token, AccountKind::Pat).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn account_import_gh(state: State<'_, AppState>, host: String) -> R<Account> {
+    let h = Host::new(&host);
+    let name = h.name.clone();
+    let token = tokio::task::spawn_blocking(move || gh_token(&name))
+        .await
+        .map_err(|e| ApiError::other(e.to_string()))??;
+    state.sign_in(&h.name, token, AccountKind::Gh).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn oauth_client(state: State<'_, AppState>, host: String) -> R<OauthClient> {
+    state.oauth_client(&host).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn oauth_client_set(
+    state: State<'_, AppState>,
+    host: String,
+    client_id: Option<String>,
+) -> R<OauthClient> {
+    state.set_oauth_client(&host, client_id.as_deref()).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn device_flow_start(state: State<'_, AppState>, host: String) -> R<DeviceFlowStart> {
+    let h = Host::new(&host);
+    let id = state.oauth_client(&h.name).await?.client_id.ok_or_else(|| {
+        ApiError::new(ErrorKind::Unsupported, "Browser sign-in needs your OAuth App's Client ID first")
+    })?;
+    let code = zis_github::auth::device_start(state.engine.http(), &h, &id).await?;
+    let flow_id = uuid::Uuid::new_v4().to_string();
+    let expires_at = zis_store::now_ms() + code.expires_in * 1000;
+    state.flows.lock().map_err(|_| ApiError::other("lock"))?.insert(
+        flow_id.clone(),
+        DeviceFlow { host: h.name.clone(), client_id: id, device_code: code.device_code, expires_at },
+    );
+    Ok(DeviceFlowStart {
+        flow_id,
+        user_code: code.user_code,
+        verification_uri: code.verification_uri,
+        expires_at,
+        interval_secs: code.interval.max(5),
     })
 }
 
-async fn adopt_token(app: &AppHandle, state: &AppState, token: String) -> Cmd<Viewer> {
-    let token = token.trim().to_string();
-    if token.is_empty() {
-        return Err(Error::NoToken);
+#[tauri::command]
+#[specta::specta]
+pub async fn device_flow_poll(state: State<'_, AppState>, flow_id: String) -> R<DeviceFlowPoll> {
+    let (host, id, device_code, expires_at) = {
+        let flows = state.flows.lock().map_err(|_| ApiError::other("lock"))?;
+        let f =
+            flows.get(&flow_id).ok_or_else(|| ApiError::not_found("That sign-in expired. Start again."))?;
+        (f.host.clone(), f.client_id.clone(), f.device_code.clone(), f.expires_at)
+    };
+    if zis_store::now_ms() > expires_at {
+        state.flows.lock().map_err(|_| ApiError::other("lock"))?.remove(&flow_id);
+        return Ok(DeviceFlowPoll::Expired);
     }
-    let probe = Engine::new(GitHub::new(&token)?, state.store.clone());
-    let viewer = probe.verify().await?;
-    let storage =
-        state.vault.save(&token).map_err(|e| Error::Other(format!("could not store the token: {e}")))?;
-    state.install_token(&token, storage)?;
-    state.kick.notify_one();
-    sweeper::refresh_badges(app);
-    Ok(viewer)
+    let poll =
+        zis_github::auth::device_poll(state.engine.http(), &Host::new(&host), &id, &device_code).await?;
+    Ok(match poll {
+        DevicePoll::Pending => DeviceFlowPoll::Pending,
+        DevicePoll::SlowDown(s) => DeviceFlowPoll::SlowDown { interval_secs: s },
+        DevicePoll::Expired => DeviceFlowPoll::Expired,
+        DevicePoll::Denied => DeviceFlowPoll::Denied,
+        DevicePoll::Token(token) => {
+            state.flows.lock().map_err(|_| ApiError::other("lock"))?.remove(&flow_id);
+            let account = state.sign_in(&host, token, AccountKind::Oauth).await?;
+            DeviceFlowPoll::Done { account }
+        }
+    })
 }
 
 #[tauri::command]
-pub async fn sign_in(app: AppHandle, state: State<'_, AppState>, token: String) -> Cmd<Viewer> {
-    adopt_token(&app, &state, token).await
-}
-
-#[tauri::command]
-pub async fn import_gh_token(app: AppHandle, state: State<'_, AppState>) -> Cmd<Viewer> {
-    let token =
-        tauri::async_runtime::spawn_blocking(auth::gh_cli_token).await.ok().flatten().ok_or_else(|| {
-            Error::Other("The GitHub CLI is not signed in. Run `gh auth login` first.".into())
-        })?;
-    adopt_token(&app, &state, token).await
-}
-
-#[tauri::command]
-pub async fn sign_out(app: AppHandle, state: State<'_, AppState>, wipe: bool) -> Cmd<()> {
-    state.vault.clear();
-    state.clear_engine();
-    if wipe {
-        state.store.reset_cache()?;
+#[specta::specta]
+pub async fn account_update(state: State<'_, AppState>, id: AccountId, patch: AccountPatch) -> R<Account> {
+    let account = state.store.update_account(id, patch.clone()).await.map_err(store_err)?;
+    match patch.enabled {
+        Some(false) => state.engine.detach(id),
+        Some(true) => state.attach_all().await,
+        None => {}
     }
-    *state.next_sweep_at.lock().unwrap_or_else(|e| e.into_inner()) = None;
-    sweeper::refresh_badges(&app);
-    Ok(())
+    Ok(account)
 }
 
 #[tauri::command]
-pub fn list_repos(state: State<'_, AppState>) -> Cmd<Vec<Repo>> {
-    state.store.list_repos()
-}
-
-#[tauri::command]
-pub fn set_repo_flags(app: AppHandle, state: State<'_, AppState>, id: String, flags: RepoFlags) -> Cmd<()> {
-    state.store.set_repo_flags(&id, flags.pinned, flags.muted, flags.excluded)?;
-    sweeper::refresh_badges(&app);
-    Ok(())
-}
-
-#[tauri::command]
-pub async fn add_repo(state: State<'_, AppState>, full_name: String) -> Cmd<Repo> {
-    state.engine()?.add_repo(&full_name).await
-}
-
-#[tauri::command]
-pub fn remove_repo(state: State<'_, AppState>, id: String) -> Cmd<()> {
-    state.store.remove_repo(&id)
-}
-
-#[tauri::command]
-pub async fn discover_repos(state: State<'_, AppState>) -> Cmd<usize> {
-    state.engine()?.discover().await
-}
-
-#[tauri::command]
-pub fn list_issues(
-    state: State<'_, AppState>,
-    filter: IssueFilter,
-    limit: i64,
-    offset: i64,
-) -> Cmd<IssuePage> {
-    let viewer = viewer_login(&state)?;
-    state.store.list_issues(&filter, &viewer, stale_days(&state), limit.clamp(1, 500), offset.max(0))
-}
-
-#[tauri::command]
-pub fn lens_counts(state: State<'_, AppState>) -> Cmd<Vec<LensCount>> {
-    let viewer = viewer_login(&state)?;
-    state.store.lens_counts(&viewer, stale_days(&state))
-}
-
-#[tauri::command]
-pub fn facets(state: State<'_, AppState>) -> Cmd<Facets> {
-    state.store.facets()
-}
-
-#[tauri::command]
-pub fn get_issue(state: State<'_, AppState>, id: String) -> Cmd<IssueSummary> {
-    let viewer = viewer_login(&state)?;
-    state.store.get_issue(&id, &viewer)
-}
-
-#[tauri::command]
-pub fn cached_detail(state: State<'_, AppState>, id: String) -> Cmd<Option<IssueDetail>> {
-    match state.engine() {
-        Ok(engine) => engine.cached_detail(&id),
-        Err(_) => state.store.load_detail(&id),
+#[specta::specta]
+pub async fn account_remove(state: State<'_, AppState>, id: AccountId, wipe: bool) -> R<()> {
+    state.engine.detach(id);
+    if let Some(secret) = state.store.remove_account(id, wipe).await.map_err(store_err)? {
+        state.vault.delete(&secret);
     }
-}
-
-#[tauri::command]
-pub async fn issue_detail(state: State<'_, AppState>, id: String) -> Cmd<IssueDetail> {
-    state.engine()?.issue_detail(&id).await
-}
-
-#[tauri::command]
-pub fn mark_read(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Cmd<()> {
-    state.store.mark_read(&ids)?;
-    sweeper::refresh_badges(&app);
     Ok(())
 }
 
 #[tauri::command]
-pub fn mark_unread(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Cmd<()> {
-    state.store.mark_unread(&ids)?;
-    sweeper::refresh_badges(&app);
+#[specta::specta]
+pub async fn repos_list(state: State<'_, AppState>) -> R<Vec<Repo>> {
+    state.store.repos().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn repo_update(state: State<'_, AppState>, id: RepoId, patch: RepoPatch) -> R<Repo> {
+    let excluded = patch.excluded;
+    let repo = state.store.update_repo(id, patch).await.map_err(store_err)?;
+    if excluded == Some(false) {
+        state.engine.kick();
+    }
+    Ok(repo)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn repo_add(state: State<'_, AppState>, host: Option<String>, full_name: String) -> R<Repo> {
+    let full = full_name
+        .trim()
+        .trim_start_matches("https://")
+        .trim_start_matches("github.com/")
+        .trim_end_matches(".git")
+        .trim_matches('/')
+        .to_string();
+    if full.split('/').count() != 2 {
+        return Err(ApiError::validation("Use the owner/name form, like octocat/hello-world"));
+    }
+    let host = Host::new(host.as_deref().unwrap_or(GITHUB_HOST)).name;
+    let accounts = state.store.accounts().await.map_err(store_err)?;
+    let account = accounts
+        .iter()
+        .find(|a| a.enabled && a.host == host)
+        .ok_or_else(|| ApiError::new(ErrorKind::NoAccount, format!("Sign in to {host} first")))?;
+    let rt_client = state.engine.client(account.id)?;
+    let remote = rt_client.repo_by_name(&full, &tokio_util::sync::CancellationToken::new()).await?;
+    let id = state.store.add_manual_repo(account.id, host, remote).await.map_err(store_err)?;
+    state.engine.kick();
+    state.store.repo(id).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn repo_remove(state: State<'_, AppState>, id: RepoId) -> R<()> {
+    state.store.remove_repo(id).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn repos_rediscover(state: State<'_, AppState>) -> R<()> {
+    state
+        .store
+        .raw_write(|c| {
+            c.execute("DELETE FROM kv WHERE key LIKE 'discovery:%'", [])?;
+            Ok(())
+        })
+        .await
+        .map_err(store_err)?;
+    state.engine.kick();
     Ok(())
 }
 
 #[tauri::command]
-pub fn mark_filter_read(app: AppHandle, state: State<'_, AppState>, filter: IssueFilter) -> Cmd<usize> {
-    let viewer = viewer_login(&state)?;
-    let ids = state.store.issue_ids(&filter, &viewer, stale_days(&state))?;
-    state.store.mark_read(&ids)?;
-    sweeper::refresh_badges(&app);
-    Ok(ids.len())
+#[specta::specta]
+pub async fn items_query(state: State<'_, AppState>, ctx: QueryCtx, offset: i64, limit: i64) -> R<ItemPage> {
+    state.store.list(ctx, offset, limit).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn snooze(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, until: String) -> Cmd<()> {
-    state.store.snooze(&ids, &until)?;
-    sweeper::refresh_badges(&app);
-    Ok(())
+#[specta::specta]
+pub async fn items_get(state: State<'_, AppState>, ids: Vec<ItemId>) -> R<Vec<ItemSummary>> {
+    state.store.summaries(ids).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn unsnooze(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Cmd<()> {
-    state.store.unsnooze(&ids)?;
-    sweeper::refresh_badges(&app);
-    Ok(())
+#[specta::specta]
+pub async fn item_detail(state: State<'_, AppState>, id: ItemId) -> R<ItemDetail> {
+    state.store.detail(id).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn add_comment(state: State<'_, AppState>, issue_id: String, body: String) -> Cmd<IssueDetail> {
-    state.engine()?.add_comment(&issue_id, &body).await
+#[specta::specta]
+pub async fn item_refresh(state: State<'_, AppState>, id: ItemId) -> R<ItemDetail> {
+    state.engine.hydrate(id).await
 }
 
 #[tauri::command]
-pub async fn update_comment(
+#[specta::specta]
+pub async fn item_seen(state: State<'_, AppState>, id: ItemId) -> R<bool> {
+    state.store.mark_seen_quiet(id).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn counts(state: State<'_, AppState>, ctx: QueryCtx, chips: Vec<ChipSpec>) -> R<Counts> {
+    state.store.counts(ctx, chips).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn facets(state: State<'_, AppState>, scope: Scope) -> R<Facets> {
+    state.store.facets(scope).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn query_check(q: String) -> QueryCheck {
+    zis_query::check(&q)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn act(
     state: State<'_, AppState>,
-    issue_id: String,
-    comment_id: String,
-    body: String,
-) -> Cmd<IssueDetail> {
-    state.engine()?.update_comment(&issue_id, &comment_id, &body).await
+    action: Action,
+    as_account: Option<AccountId>,
+) -> R<ActionReceipt> {
+    state.engine.act(action, as_account).await
 }
 
 #[tauri::command]
-pub async fn delete_comment(
+#[specta::specta]
+pub async fn undo(state: State<'_, AppState>, token: String) -> R<UndoOutcome> {
+    state.engine.undo(token).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn ops_list(state: State<'_, AppState>) -> R<Vec<OpStatus>> {
+    state.store.ops().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn create_issue(state: State<'_, AppState>, input: NewIssueInput) -> R<ItemSummary> {
+    state.engine.create_issue(input).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn labels_list(state: State<'_, AppState>, repo_id: RepoId, refresh: bool) -> R<Vec<Label>> {
+    state.engine.labels(repo_id, refresh).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn label_save(
     state: State<'_, AppState>,
-    issue_id: String,
-    comment_id: String,
-) -> Cmd<IssueDetail> {
-    state.engine()?.delete_comment(&issue_id, &comment_id).await
-}
-
-#[tauri::command]
-pub async fn set_reaction(
-    state: State<'_, AppState>,
-    issue_id: String,
-    subject_id: String,
-    content: ReactionContent,
-    on: bool,
-) -> Cmd<IssueDetail> {
-    state.engine()?.set_reaction(&issue_id, &subject_id, content, on).await
-}
-
-#[tauri::command]
-pub async fn repo_labels(state: State<'_, AppState>, repo_id: String) -> Cmd<Vec<Label>> {
-    state.engine()?.repo_labels(&repo_id).await
-}
-
-#[tauri::command]
-pub async fn create_label(state: State<'_, AppState>, repo_id: String, input: LabelInput) -> Cmd<Label> {
-    state.engine()?.create_label(&repo_id, &input).await
-}
-
-#[tauri::command]
-pub async fn update_label(
-    state: State<'_, AppState>,
-    repo_id: String,
-    current_name: String,
+    repo_id: RepoId,
+    current: Option<String>,
     input: LabelInput,
-) -> Cmd<Label> {
-    state.engine()?.update_label(&repo_id, &current_name, &input).await
+) -> R<Label> {
+    state.engine.label_write(repo_id, current, input).await
 }
 
 #[tauri::command]
-pub async fn delete_label(state: State<'_, AppState>, repo_id: String, name: String) -> Cmd<()> {
-    state.engine()?.delete_label(&repo_id, &name).await
+#[specta::specta]
+pub async fn label_delete(state: State<'_, AppState>, repo_id: RepoId, name: String) -> R<()> {
+    state.engine.label_delete(repo_id, name).await
 }
 
 #[tauri::command]
-pub async fn set_labels(
+#[specta::specta]
+pub async fn issue_types_list(state: State<'_, AppState>, repo_id: RepoId) -> R<Vec<IssueTypeRef>> {
+    state.engine.issue_types(repo_id).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn milestones_list(
     state: State<'_, AppState>,
-    issue_id: String,
-    add: Vec<String>,
-    remove: Vec<String>,
-) -> Cmd<IssueDetail> {
-    state.engine()?.set_labels(&issue_id, &add, &remove).await
+    repo_id: RepoId,
+    refresh: bool,
+) -> R<Vec<Milestone>> {
+    state.engine.milestones(repo_id, refresh).await
 }
 
 #[tauri::command]
-pub async fn assignable_users(
+#[specta::specta]
+pub async fn milestone_create(
     state: State<'_, AppState>,
-    repo_id: String,
+    repo_id: RepoId,
+    input: MilestoneInput,
+) -> R<Milestone> {
+    state.engine.milestone_create(repo_id, input).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn users_search(
+    state: State<'_, AppState>,
+    repo_id: RepoId,
     query: Option<String>,
-) -> Cmd<Vec<AssignableUser>> {
-    state.engine()?.assignable_users(&repo_id, query.as_deref()).await
+    mentionable: bool,
+) -> R<Vec<UserRef>> {
+    state.engine.users(repo_id, query, mentionable).await
 }
 
 #[tauri::command]
-pub async fn mentionable_users(
-    state: State<'_, AppState>,
-    repo_id: String,
-    query: Option<String>,
-) -> Cmd<Vec<AssignableUser>> {
-    state.engine()?.mentionable_users(&repo_id, query.as_deref()).await
+#[specta::specta]
+pub async fn pr_files(state: State<'_, AppState>, item_id: ItemId, refresh: bool) -> R<Vec<FileDiff>> {
+    state.engine.pr_files(item_id, refresh).await
 }
 
 #[tauri::command]
-pub async fn set_assignees(
-    state: State<'_, AppState>,
-    issue_id: String,
-    add_ids: Vec<String>,
-    remove_logins: Vec<String>,
-) -> Cmd<IssueDetail> {
-    state.engine()?.set_assignees(&issue_id, &add_ids, &remove_logins).await
+#[specta::specta]
+pub async fn markdown_render(state: State<'_, AppState>, text: String, repo_id: Option<RepoId>) -> R<String> {
+    state.engine.markdown(text, repo_id).await
 }
 
 #[tauri::command]
-pub async fn close_issue(
-    state: State<'_, AppState>,
-    issue_id: String,
-    reason: CloseReason,
-) -> Cmd<IssueDetail> {
-    state.engine()?.close_issue(&issue_id, reason).await
+#[specta::specta]
+pub async fn sweep_now(app: AppHandle, full: bool) -> R<()> {
+    let engine = app.state::<AppState>().engine.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = engine.sweep(full).await;
+        engine.reschedule();
+    });
+    Ok(())
 }
 
 #[tauri::command]
-pub async fn reopen_issue(state: State<'_, AppState>, issue_id: String) -> Cmd<IssueDetail> {
-    state.engine()?.reopen_issue(&issue_id).await
+#[specta::specta]
+pub fn sync_status(state: State<'_, AppState>) -> SyncState {
+    state.engine.state()
 }
 
 #[tauri::command]
-pub async fn update_issue(
-    state: State<'_, AppState>,
-    issue_id: String,
-    title: Option<String>,
-    body: Option<String>,
-) -> Cmd<IssueDetail> {
-    state.engine()?.update_issue(&issue_id, title.as_deref(), body.as_deref()).await
+#[specta::specta]
+pub async fn overview(state: State<'_, AppState>) -> R<Overview> {
+    state.store.overview().await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn create_issue(state: State<'_, AppState>, input: NewIssueInput) -> Cmd<IssueSummary> {
-    state.engine()?.create_issue(&input).await
+#[specta::specta]
+pub async fn activity(state: State<'_, AppState>, filter: ActivityFilter) -> R<Vec<ActivityEntry>> {
+    state.store.activity(filter).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn render_markdown(
-    state: State<'_, AppState>,
-    text: String,
-    repo_id: Option<String>,
-) -> Cmd<String> {
-    state.engine()?.render_markdown(&text, repo_id.as_deref()).await
+#[specta::specta]
+pub async fn views_list(state: State<'_, AppState>) -> R<Vec<SavedView>> {
+    state.store.views().await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn sweep_now(app: AppHandle, state: State<'_, AppState>, full: bool) -> Cmd<SweepReport> {
-    let report = sweeper::run(&app, full).await?;
-    state.reschedule.notify_one();
-    Ok(report)
+#[specta::specta]
+pub async fn view_save(state: State<'_, AppState>, view: SavedView) -> R<SavedView> {
+    state.store.save_view(view).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn sweep_status(state: State<'_, AppState>) -> SweepStatus {
-    state.status()
+#[specta::specta]
+pub async fn view_delete(state: State<'_, AppState>, id: String) -> R<()> {
+    state.store.delete_view(id).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn recent_activity(state: State<'_, AppState>, limit: i64) -> Cmd<Vec<ActivityEntry>> {
-    state.store.recent_events(limit.clamp(1, 500))
+#[specta::specta]
+pub async fn boards_list(state: State<'_, AppState>) -> R<Vec<Board>> {
+    state.store.boards().await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn overview(state: State<'_, AppState>) -> Cmd<Overview> {
-    let viewer = viewer_login(&state)?;
-    state.store.overview(&viewer, stale_days(&state))
+#[specta::specta]
+pub async fn board_save(state: State<'_, AppState>, board: Board) -> R<Board> {
+    state.store.save_board(board).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn get_settings(state: State<'_, AppState>) -> Cmd<Settings> {
-    state.store.settings()
+#[specta::specta]
+pub async fn board_delete(state: State<'_, AppState>, id: String) -> R<()> {
+    state.store.delete_board(id).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Cmd<Settings> {
-    let previous = state.store.settings()?;
-    state.store.set_settings(&settings)?;
-    if previous.sweep_interval_min != settings.sweep_interval_min {
-        state.reschedule.notify_one();
-    }
-    if previous.autostart != settings.autostart {
-        let manager = app.autolaunch();
-        let result = if settings.autostart { manager.enable() } else { manager.disable() };
-        result.map_err(|e| Error::Other(format!("could not change autostart: {e}")))?;
-    }
-    if previous.global_shortcut != settings.global_shortcut {
-        shortcut::apply(&app, settings.global_shortcut.as_deref())
-            .map_err(|e| Error::Other(format!("could not register the shortcut: {e}")))?;
-    }
-    if previous.closed_history != settings.closed_history {
-        state.kick.notify_one();
-    }
-    if previous.include_archived != settings.include_archived
-        || previous.include_forks != settings.include_forks
-        || previous.include_contributed != settings.include_contributed
+#[specta::specta]
+pub async fn board_data(state: State<'_, AppState>, board: Board) -> R<BoardData> {
+    state.store.board_data(board, 200).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn snippets_list(state: State<'_, AppState>) -> R<Vec<Snippet>> {
+    state.store.snippets().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn snippet_save(state: State<'_, AppState>, snippet: Snippet) -> R<Snippet> {
+    state.store.save_snippet(snippet).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn snippet_delete(state: State<'_, AppState>, id: String) -> R<()> {
+    state.store.delete_snippet(id).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn snippet_expand(state: State<'_, AppState>, body: String, item_id: Option<ItemId>) -> R<String> {
+    let mut out = body;
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    out = out.replace("{{date}}", &today);
+    if let Some(id) = item_id
+        && let Some(item) = state.store.summaries(vec![id]).await.map_err(store_err)?.pop()
     {
-        state.store.meta_delete("last_discovery")?;
+        let me = state.store.me();
+        let my_login = me.for_host(&item.host).first().cloned().unwrap_or_default();
+        out = out
+            .replace("{{author}}", &item.author.map(|a| format!("@{}", a.login)).unwrap_or_default())
+            .replace("{{repo}}", &item.repo_full_name)
+            .replace("{{number}}", &item.number.to_string())
+            .replace("{{title}}", &item.title)
+            .replace("{{me}}", &format!("@{my_login}"));
     }
-    Ok(settings)
+    Ok(out)
 }
 
 #[tauri::command]
-pub fn saved_views(state: State<'_, AppState>) -> Cmd<Vec<SavedView>> {
-    state.store.saved_views()
+#[specta::specta]
+pub async fn rules_list(state: State<'_, AppState>) -> R<Vec<Rule>> {
+    state.store.rules().await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn save_view(
-    state: State<'_, AppState>,
-    id: Option<i64>,
-    name: String,
-    query: String,
-    icon: String,
-) -> Cmd<SavedView> {
-    state.store.save_view(id, name.trim(), query.trim(), &icon)
+#[specta::specta]
+pub async fn rule_save(state: State<'_, AppState>, rule: Rule) -> R<Rule> {
+    state.store.save_rule(rule).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub fn delete_view(state: State<'_, AppState>, id: i64) -> Cmd<()> {
-    state.store.delete_view(id)
+#[specta::specta]
+pub async fn rule_delete(state: State<'_, AppState>, id: String) -> R<()> {
+    state.store.delete_rule(id).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn bulk_assign_self(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    ids: Vec<String>,
-) -> Cmd<BulkResult> {
-    let result = state.engine()?.bulk_assign_self(&ids).await?;
-    sweeper::refresh_badges(&app);
-    Ok(result)
+#[specta::specta]
+pub async fn rule_dry_run(state: State<'_, AppState>, rule: Rule) -> R<RuleDryRun> {
+    state.store.rule_dry_run(rule).await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn bulk_add_label(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    ids: Vec<String>,
-    name: String,
-) -> Cmd<BulkResult> {
-    let result = state.engine()?.bulk_add_label(&ids, &name).await?;
-    sweeper::refresh_badges(&app);
-    Ok(result)
+#[specta::specta]
+pub async fn settings_get(state: State<'_, AppState>) -> R<Settings> {
+    state.store.get_settings().await.map_err(store_err)
 }
 
 #[tauri::command]
-pub async fn bulk_close(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    ids: Vec<String>,
-    reason: CloseReason,
-) -> Cmd<BulkResult> {
-    let result = state.engine()?.bulk_close(&ids, reason).await?;
-    sweeper::refresh_badges(&app);
-    Ok(result)
+#[specta::specta]
+pub async fn settings_set(app: AppHandle, settings: Settings) -> R<Settings> {
+    let state = app.state::<AppState>();
+    let next = settings.validated().map_err(ApiError::validation)?;
+    let prev = state.store.get_settings().await.map_err(store_err)?;
+    if next.global_shortcut != prev.global_shortcut {
+        crate::shortcut::apply(&app, &next.global_shortcut).map_err(ApiError::validation)?;
+    }
+    if next.autostart != prev.autostart {
+        use tauri_plugin_autostart::ManagerExt;
+        let manager = app.autolaunch();
+        let result = if next.autostart { manager.enable() } else { manager.disable() };
+        if let Err(e) = result {
+            if next.global_shortcut != prev.global_shortcut {
+                let _ = crate::shortcut::apply(&app, &prev.global_shortcut);
+            }
+            return Err(ApiError::other(format!("Couldn't change start on login: {e}")));
+        }
+    }
+    let saved = state.store.save_settings(next.clone()).await.map_err(store_err)?;
+    if next.sweep_interval_min != prev.sweep_interval_min {
+        state.engine.reschedule();
+    }
+    let discovery_changed = next.include_contributed != prev.include_contributed
+        || next.include_forks != prev.include_forks
+        || next.include_archived != prev.include_archived;
+    if discovery_changed {
+        let _ = state
+            .store
+            .raw_write(|c| {
+                c.execute("DELETE FROM kv WHERE key LIKE 'discovery:%'", [])?;
+                Ok(())
+            })
+            .await;
+    }
+    if discovery_changed || next.closed_history != prev.closed_history || next.sync_pulls != prev.sync_pulls {
+        state.engine.kick();
+    }
+    Ok(saved)
 }
 
 #[tauri::command]
-pub fn rebuild_history(state: State<'_, AppState>) -> Cmd<()> {
-    state.store.reset_history()
+#[specta::specta]
+pub async fn history_rebuild(state: State<'_, AppState>) -> R<()> {
+    state.store.reset_backfill().await.map_err(store_err)?;
+    state.engine.kick();
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_export(state: State<'_, AppState>) -> R<String> {
+    let settings = state.store.get_settings().await.map_err(store_err)?;
+    let views = state.store.views().await.map_err(store_err)?;
+    let snippets = state.store.snippets().await.map_err(store_err)?;
+    let rules = state.store.rules().await.map_err(store_err)?;
+    let boards = state.store.boards().await.map_err(store_err)?;
+    serde_json::to_string_pretty(&serde_json::json!({
+        "version": 1, "settings": settings, "views": views, "snippets": snippets, "rules": rules, "boards": boards,
+    }))
+    .map_err(|e| ApiError::other(e.to_string()))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn settings_import(app: AppHandle, json: String) -> R<()> {
+    #[derive(serde::Deserialize)]
+    struct Bundle {
+        settings: Option<Settings>,
+        #[serde(default)]
+        views: Vec<SavedView>,
+        #[serde(default)]
+        snippets: Vec<Snippet>,
+        #[serde(default)]
+        rules: Vec<Rule>,
+        #[serde(default)]
+        boards: Vec<Board>,
+    }
+    let bundle: Bundle = serde_json::from_str(&json)
+        .map_err(|e| ApiError::validation(format!("That file isn't a ZIssueSweep export: {e}")))?;
+    let state = app.state::<AppState>();
+    for v in bundle.views {
+        state.store.save_view(v).await.map_err(store_err)?;
+    }
+    for s in bundle.snippets {
+        state.store.save_snippet(s).await.map_err(store_err)?;
+    }
+    for r in bundle.rules {
+        state.store.save_rule(r).await.map_err(store_err)?;
+    }
+    for b in bundle.boards {
+        state.store.save_board(b).await.map_err(store_err)?;
+    }
+    if let Some(s) = bundle.settings {
+        settings_set(app.clone(), s).await?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_queue(state: State<'_, AppState>, recipe: Recipe) -> R<Queue> {
+    state.store.queue(recipe).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_between(state: State<'_, AppState>, from: String, to: String) -> R<Vec<ItemSummary>> {
+    state.store.planned_between(from, to).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_auto(state: State<'_, AppState>, recipe: Recipe, horizon_days: i64) -> R<Vec<PlanEntry>> {
+    state.store.auto_plan(recipe, horizon_days).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_recipes(state: State<'_, AppState>) -> R<Vec<Recipe>> {
+    state.store.recipes().await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_recipe_save(state: State<'_, AppState>, recipe: Recipe) -> R<Recipe> {
+    state.store.save_recipe(recipe).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn plan_recipe_delete(state: State<'_, AppState>, id: i64) -> R<()> {
+    state.store.delete_recipe(id).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn note_set(state: State<'_, AppState>, item_id: ItemId, body: String) -> R<()> {
+    state.store.set_note(item_id, body).await.map_err(store_err)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub fn notify_test(app: AppHandle) {
+    crate::notify::show(
+        &app,
+        "Notifications work".into(),
+        "This is how replies, new issues and review requests will reach you.".into(),
+        None,
+        Some("settings".into()),
+    );
 }

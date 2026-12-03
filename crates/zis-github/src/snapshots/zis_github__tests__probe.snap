@@ -1,0 +1,16 @@
+---
+source: crates/zis-github/src/tests.rs
+expression: "docs::probe()"
+---
+query Probe($ids: [ID!]!) {
+  rateLimit { cost remaining resetAt limit }
+  nodes(ids: $ids) {
+    ... on Repository {
+      id nameWithOwner isArchived pushedAt viewerPermission
+      li: issues(first: 1, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { updatedAt } }
+      oi: issues(states: OPEN) { totalCount }
+      lp: pullRequests(first: 1, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { updatedAt } }
+      op: pullRequests(states: OPEN) { totalCount }
+    }
+  }
+}

@@ -4,56 +4,88 @@
 
 # ZIssueSweep
 
-**Every issue. Every repo. One sweep.**
+**Every issue and pull request. Every repo. One sweep.**
 
-A desktop inbox for GitHub issues across every repository you own, maintain or contribute to.
-Read, reply, react, label and assign without opening a single repo page.
+A desktop inbox for GitHub issues and pull requests across every repository you own, maintain or contribute to.
+Read, reply, review, label, assign and merge without opening a single repo page.
 
-Linux · Windows — built with Tauri 2, Rust, React and TypeScript.
+Linux, Windows and macOS. Built with Tauri 2, Rust, React and TypeScript.
+
+**[Download it from zsync.eu/zissuesweep](https://zsync.eu/zissuesweep/#download)**
 
 </div>
 
-![Inbox with an open issue](docs/screenshots/inbox.jpg)
+![Inbox with a pull request open](docs/screenshots/inbox.jpg)
 
 ## Why
 
-GitHub only tells you about new issues by email. The home feed does not show them, and checking 200 repositories by hand every day is not a plan. ZIssueSweep sweeps all of them in the background with a handful of batched GraphQL requests, keeps a local cache, and shows you exactly what is new since you last looked.
+GitHub tells you about new issues by email, and its home feed doesn't show them at all. Checking 200 repositories by hand is not a plan. ZIssueSweep sweeps all of them in the background, keeps a local cache, and shows you what changed since you last looked. A quiet sweep of 200 repositories costs a handful of API points, because repositories that didn't move are skipped after a cheap check.
 
-## Features
+## What it does
 
 **Sweeping**
-- Finds every repo you own, every org repo you are a member of, every repo you collaborate on, and (optionally) every repo you contributed to. Add any other repo by `owner/name`.
-- Batched GraphQL alias queries: roughly a dozen requests cover 200 repositories. Incremental sweeps only ask for issues updated since the last run; periodic deep sweeps reconcile closures.
-- Background sweeps on an interval you choose, native desktop notifications, a tray icon with unread count, and a global summon shortcut.
-- Honors GitHub rate limits and secondary limits, retries transient failures, and keeps working when a repo disappears.
+- Finds every repository you own, every organization repository you belong to, every one you collaborate on, and optionally every one you contributed to. Add any other repository by `owner/name`.
+- Checks which repositories moved with one batched request per fifty repositories, then fetches only those. GitHub's notifications feed, where the token allows it, tells it about mentions and review requests early.
+- Sweeps on an interval you pick and sends a system notification when someone replies, a new issue or pull request opens, a review is requested or submitted, checks fail or you're assigned. Clicking it opens that item. While you're looking at the window, the same news shows as a notice in its corner. It keeps an unread count in the tray and comes forward from anywhere with a global shortcut.
+- Several GitHub accounts at once, including GitHub Enterprise. A repository two accounts can see is swept once, by the account with the most access, and the issue header lets you pick which account makes a change. API budgets are split and shown per account.
 
 **Triage**
-- Inbox of new issues and new replies, plus lenses for *Assigned to me*, *Mentioned*, *Needs reply*, *Created by me*, *Stale*, *Snoozed* and *All issues*, each with an Open / Closed / All switch.
-- Full closed-issue history, loaded quietly in the background, so you can search everything you ever had.
-- A filter language with autocomplete: `repo:` `owner:` `label:` `-label:` `assignee:@me` `author:` `is:unread|open|closed` `no:assignee|label` `sort:` plus full-text search. Save any filter as a view.
-- Swipe a card right to sweep it, left to snooze it. Bulk-select with `X` or Shift-click.
-- Every repo gets its own signature color, so you always see where an issue lives.
+- **Open issues** comes first: every open issue with a repository's issues kept together, in the order you pick in Plan, ready to plan, assign, reply or close.
+- Lists for Unread, Planned today, Needs reply, Mentioned, Assigned, Review requests, Created by me, Snoozed, Stale and Everything, each with an Open / Closed / All switch and quick filters. Hide the ones you don't use and put the rest in your order in Settings → Lists; the first one is where the Inbox opens.
+- A filter language with highlighting and autocomplete (below). Save any filter as a view.
+- Keyboard first: `J`/`K` move a target lock through the list, `E` sweeps, `S` snoozes, `L` labels. Pressing a key makes its button flash, so you learn the keys as you go.
+- Swipe a row right to sweep it, left to snooze it. Select many with `X` or Shift-click and act on all of them.
+- **Sweep session**: one card at a time with big keys for sweep, reply, snooze, label, close and skip, a live tally of what you did, and undo for the last card.
+- Every change waits a few seconds before it reaches GitHub, so Undo really undoes it.
 
-**Working an issue**
-- GitHub-accurate rendering of bodies and comments, with code copy buttons and in-app navigation for linked issues.
-- Comment with Markdown, live preview, `@mention` and `:emoji:` autocomplete, and drafts that survive restarts.
-- Quote-reply to any comment or to a text selection. Replies carry an invisible marker so ZIssueSweep shows them as threads; on GitHub they look like normal quote replies.
-- React with any of GitHub's eight reactions on the issue or on any comment.
-- Add and remove labels, **create and edit labels** in place with a live preview, set assignees, assign yourself, close as completed / not planned / duplicate, reopen, rename, edit the body, edit or delete your own comments.
-- Open new issues in any repo, with labels and assignees.
+![Sweep session](docs/screenshots/session.jpg)
+
+**Planning**
+- A **Plan** tab with three views. **Today** shows what you planned for the day, what carried over from earlier days and what you already finished, against a daily limit. **Queue** orders every open issue the way you choose. **Calendar** is a week you drag issues onto.
+- The queue keeps a repository's issues next to each other instead of scattering them. Orders stack rules: group by repository, owner, milestone or assignee; put groups with the most open issues, the oldest issue, the latest activity or your pinned repositories first; then sort inside each group by your own drag order, priority labels (`P1`, `priority: high` and the like), age, reactions or comments. Save as many orders as you like.
+- Press `P` on any issue or pull request to plan it for a day. It stays in your lists, or you can hide it until that day. Add a reminder for a time on that day.
+- The calendar's issues panel lists unplanned, open or closed issues in the same groups. Drag one onto a day, or use its calendar button to pick a date.
+- **Auto-plan** fills the coming days from the queue, up to your daily limit and only on the days you work. It shows where everything would land before it changes anything, and one undo takes it all back.
+- Private notes on any item (`Shift` `N`), with Markdown. Notes are searchable and show up with `has:note`.
+- A morning notification on your planning days lists what's planned, including what carried over. Rules can plan items too.
+- Plans, notes and reminders live only in the local database and never reach GitHub.
+
+![Plan calendar](docs/screenshots/plan.jpg)
+
+**Issues**
+- Bodies and comments rendered like GitHub, reactions, threaded quote replies, edit and delete your own comments.
+- A composer with Markdown preview, `@` mentions, `:emoji:`, and `;` for saved replies. Drafts survive restarts.
+- Labels (with create in place), assignees, milestones, close as completed / not planned / duplicate, reopen, rename. Add and remove sub-issues, and set issue types, where your GitHub supports them.
+- Images open full size in place; links to other issues and pull requests open inside the app when they're in your cache.
+
+**Pull requests**
+- Lists for review requested, mine, failing checks, ready to merge and drafts.
+- Checks with live status, a review box (comment, approve or request changes), merge with your choice of method and a guard against merging a commit you haven't seen, ready for review.
+- A diff of every changed file, highlighted off the main thread.
+
+**Automation**
+- **Rules** pair a filter with actions: sweep it, snooze it, plan it, mute the repository, notify me, add a label, assign someone, close it. The editor shows what the rule would match right now. A rule that makes more than 25 changes in one sweep pauses itself.
+- **Saved replies** fill in `{{author}}`, `{{repo}}`, `{{number}}`, `{{title}}`, `{{me}}` and `{{date}}`.
 
 **Everything else**
-- Command palette (`Ctrl/⌘ K`) for issues, repos, lenses, views and actions.
-- Overview dashboard: unread, needs reply, assigned, open and stale counts, a 26-week activity heatmap, the busiest repos and who has been waiting longest.
-- Activity feed of everything the sweeps caught.
-- Repository manager: pin, mute, exclude, rediscover.
-- Ink and Paper themes, six accents, cozy or compact density, and a reduce-motion switch.
-- Keyboard-first throughout. Press `?` for the full list.
+- **Board**: columns by label, assignee, milestone or state. Dragging a card between columns makes the change on GitHub.
+- **Overview**: unread and waiting-on-you counters, a radar of every repository by owner and by how recently it moved, 26 weeks of opened and closed items, and who has waited longest for you.
+- **Activity**: every change the sweeper saw, filterable, kept for 90 days.
+- **Repositories**: pin, mute, exclude, recolor, add and remove.
+- **Start over** in Settings → Data: rescan everything from scratch while keeping your accounts and preferences, or reset everything back to a fresh install.
+- **Appearance**: seven themes (Night watch, Blackout for OLED screens, Dusk, Forest, High contrast, Day watch and Sepia) or match the system. Four signal colors (sodium amber, helium pink, mercury cyan, xenon white). The item your keys act on is marked with an outline, corner brackets or just a tint. Rounded or sharp corners, zoom from 90 to 140 percent (`Ctrl +`, `Ctrl −`, `Ctrl 0`), repository names with or without their owner, cozy or compact rows, a startup animation you can turn off, and Full, Calm or Off motion. The system's reduce-motion setting counts as Calm.
+- **Sound**: short sounds for sweeping, snoozing, closing, sending, merging, notices and errors, in three sets (Sonar, Relay, Glass), with a volume slider. "Everything" adds a tick for moving through lists. They're synthesized as they play, so there are no audio files.
+- **On every system**: system notifications on Windows, macOS and Linux (Settings → Notifications has a test button), the tray on all three (a template icon that follows the macOS menu bar), clicking the Dock icon on macOS brings back a window closed to the tray, tokens in the system keychain (Keychain, Credential Manager, Secret Service), and start on login. On Linux with NVIDIA's driver, WebKitGTK's DMA-BUF renderer is switched off automatically, because it often draws a blank window there. On Wayland, desktops decide whether apps may use global shortcuts; Settings says how to bind one in your desktop if it doesn't react.
+- Command palette (`Ctrl/⌘ K`) that searches titles and comments, runs any command and jumps to any repository.
 
 <table>
 <tr>
-<td><img src="docs/screenshots/paper.jpg" alt="Paper theme" /></td>
-<td><img src="docs/screenshots/overview.jpg" alt="Overview dashboard" /></td>
+<td><img src="docs/screenshots/overview.jpg" alt="Overview with the repository radar" /></td>
+<td><img src="docs/screenshots/board.jpg" alt="Triage board" /></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/day.jpg" alt="Day theme with a pull request" /></td>
+<td><img src="docs/screenshots/onboarding.jpg" alt="Connecting a GitHub account" /></td>
 </tr>
 </table>
 
@@ -61,87 +93,117 @@ GitHub only tells you about new issues by email. The home feed does not show the
 
 ### 1. Install
 
-Download the installer for your platform from [Releases](https://github.com/TheHolyOneZ/ZIssueSweep/releases): `.deb`, `.rpm` or `.AppImage` for Linux, `.msi` or `.exe` for Windows. macOS builds are not published yet.
+Download the installer for your system from the [homepage](https://zsync.eu/zissuesweep/#download) or from [Releases](https://github.com/TheHolyOneZ/ZIssueSweep/releases):
+
+| System | File |
+| --- | --- |
+| Windows 10 and 11 | `ZIssueSweep_<version>_x64-setup.exe` (installs for you alone) or the `.msi` |
+| macOS 11 or later, Apple silicon and Intel | `ZIssueSweep_<version>_universal.dmg` |
+| Debian, Ubuntu, Mint | `.deb`, installed with `sudo apt install ./ZIssueSweep_<version>_amd64.deb` |
+| Fedora, openSUSE | `.rpm`, installed with `sudo dnf install ./ZIssueSweep-<version>-1.x86_64.rpm` |
+| Any other Linux | `.AppImage`, after `chmod +x` |
+
+The builds aren't signed yet, so Windows and macOS warn the first time. On Windows, press **More info**, then **Run anyway**. On macOS, right-click the app and choose **Open**, or run `xattr -dr com.apple.quarantine /Applications/ZIssueSweep.app` once.
 
 Or build it yourself (see [Development](#development)).
 
 ### 2. Connect GitHub
 
-On first launch ZIssueSweep asks for access:
+On first launch ZIssueSweep asks how to sign in, and walks you through each way step by step:
 
-- **GitHub CLI**: if `gh` is installed and signed in, one click imports its token.
-- **Personal access token**: paste a [classic token](https://github.com/settings/tokens/new?scopes=repo,read:org&description=ZIssueSweep) with the `repo` and `read:org` scopes, or a fine-grained token with *Issues: read & write* and *Metadata: read* on all repositories.
+- **GitHub CLI**: if you use `gh`, run `gh auth login` once and ZIssueSweep borrows its sign-in with one click.
+- **Personal token**: make a [classic token](https://github.com/settings/tokens/new?scopes=repo,read:org,notifications&description=ZIssueSweep) with the `repo`, `read:org` and `notifications` scopes and paste it. Fine-grained tokens work too, but GitHub doesn't let them read notifications, so mentions arrive one sweep later.
+- **Browser**: goes through a small OAuth App on your own GitHub account, which you make once in about a minute. There's no server in between and no secret to copy:
+  1. Open [GitHub's form for a new OAuth App](https://github.com/settings/applications/new).
+  2. Name it `ZIssueSweep`, set the homepage to `https://zsync.eu/zissuesweep/` and the callback URL to `http://127.0.0.1/` (GitHub requires one; this sign-in never uses it).
+  3. Tick **Enable Device Flow** and press **Register application**.
+  4. Copy the **Client ID** from the top of the app's page into ZIssueSweep. GitHub then shows a short code to confirm in your browser. ZIssueSweep asks for `repo`, `read:org` and `notifications`.
 
-The token is stored in your operating system's keychain (Secret Service on Linux, Credential Manager on Windows). If no keychain is available it falls back to a file that only your user can read, and Settings tells you which one is in use.
+For GitHub Enterprise, choose "GitHub Enterprise?" and enter your server's host.
+
+Tokens are stored in your system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Without a keychain they go into a file only your user can read, encrypted with DPAPI on Windows. Settings shows which one is in use. Requests go straight from the app to GitHub.
 
 ### 3. Sweep
 
-The first sweep imports open issues. Anything updated within the import window (14 days by default) starts unread; older issues start as read so your inbox is not flooded. From then on, every sweep only brings in what changed.
+The first sweep imports open issues and pull requests. Anything updated in the last 14 days starts unread unless you were the last to act on it; older items start as read so the inbox isn't flooded. Closed history loads quietly in the background afterwards.
 
 ## Keyboard
 
+Press `?` in the app for the full list, and change any key in Settings → Shortcuts.
+
 | Keys | Action |
 | --- | --- |
-| `J` / `K` | Next / previous issue |
-| `Enter` | Open issue |
+| `J` / `K` | Next / previous item |
+| `Enter` | Open the item |
 | `E` | Sweep (mark read) |
-| `Shift` `E` | Sweep everything in view |
-| `U` | Mark unread |
-| `X` | Select for bulk actions |
+| `Shift` `E` | Sweep everything in the list |
+| `Shift` `U` | Mark unread |
 | `S` | Snooze |
-| `L` / `A` | Edit labels / assignees |
-| `Shift` `A` | Assign me to the selection or focused issue |
-| `C` / `R` | Comment / reply to latest comment |
-| `Shift` `C` | Close or reopen |
-| `O` | Open on GitHub |
+| `R` | Reply |
+| `L` / `A` / `M` | Labels / assignees / milestone |
+| `T` | Issue type |
+| `P` / `Shift` `P` | Plan for a day / plan for today |
+| `Shift` `N` | Private note |
+| `I` | Assign me |
+| `C` / `Shift` `C` | Close / reopen |
+| `V` / `Shift` `M` | Review / merge a pull request |
+| `X` | Select for bulk actions |
+| `U` | Undo |
+| `Y` | Copy link |
+| `Shift` `O` | Open on GitHub |
 | `N` | New issue |
 | `/` | Filter |
 | `Ctrl/⌘` `K` | Command palette |
-| `Ctrl/⌘` `R` | Sweep now |
-| `G` then `I` `O` `A` `R` `S` | Go to inbox, overview, activity, repositories, settings |
-| `[` | Toggle sidebar |
-| `?` | Show all shortcuts |
+| `Shift` `R` | Sweep now |
+| `G` then `I` `P` `L` `B` `O` `A` `R` `S` | Inbox, pull requests, plan, board, overview, activity, repositories, sweep session |
+| `Ctrl/⌘` `B` | Toggle the sidebar |
+| `Alt` `←` / `Alt` `→` | Back / forward |
 
 ## Filter syntax
 
-Every list has an **Open / Closed / All** switch, and the filter bar understands these tokens:
-
 | Token | Meaning |
 | --- | --- |
-| `is:open` · `is:closed` · `is:all` | Issue state. Lists start on open; `is:all` shows every issue you ever had |
-| `is:unread` · `is:needs-reply` | Unread, or the last word is not yours |
-| `repo:name` · `-repo:name` | Only or never this repository |
-| `owner:org` · `-owner:org` | Only or never this owner |
-| `label:bug` · `-label:wontfix` | With or without a label |
-| `assignee:@me` · `-assignee:@me` | Assigned or not assigned to someone |
-| `author:@me` · `-author:@me` | Opened or not opened by someone |
-| `no:label` · `no:assignee` · `no:comment` · `no:milestone` | Missing a field |
-| `reason:completed` · `reason:not-planned` · `reason:duplicate` | Why a closed issue was closed |
+| `is:open` `is:closed` `is:merged` `is:all` | State |
+| `is:unread` `is:needs-reply` `is:mentioned` `is:snoozed` | Triage state |
+| `is:issue` `is:pr` `is:draft` `type:pr` | Kind |
+| `repo:name` `repo:owner/name` `owner:org` | Where it lives |
+| `label:bug` `-label:wontfix` | With or without a label |
+| `author:@me` `assignee:@me` `involves:@me` | People, `@me` means any of your accounts |
+| `no:label` `no:assignee` `no:milestone` `no:comments` | Missing a field |
 | `milestone:v2.0` | In a milestone |
-| `updated:<7d` · `created:>30d` · `closed:<1m` | Recent (`<`) or older (`>`), in `d`, `w`, `m` or `y` |
-| `comments:>5` · `reactions:>2` | Busy or popular issues |
-| `sort:updated` · `created` · `oldest` · `closed` · `least-updated` · `comments` · `reactions` · `repo` | Ordering |
-| `#123` or any words | Issue number or full-text search |
+| `review:requested` `review:approved` `review:changes` | Pull request reviews |
+| `checks:failing` `checks:passing` `checks:pending` | Pull request checks |
+| `reason:completed` `reason:not-planned` `reason:duplicate` | Why it was closed |
+| `updated:<7d` `created:>30d` `closed:<1m` | Recent (`<`) or older (`>`), in `d`, `w`, `m` or `y` |
+| `comments:>5` `reactions:>2` | Busy or popular |
+| `planned:today` `planned:overdue` `planned:week` `planned:2026-12-24` `no:plan` | Planned for a day |
+| `has:note` | Has your private note |
+| `sort:updated` `created` `oldest` `activity` `comments` `reactions` `stale` `repo` | Order |
+| `#123` or any words | Number or full-text search over titles, bodies and comments |
 
-Closed issues are loaded in the background as **closed history** (Settings → Sweeping). By default every closed issue is kept, so `is:all` really is everything; you can limit it to 90 days or a year, or turn it off.
+Prefix any token with `-` to exclude it. Separate values with commas to match any of them: `label:bug,crash`.
 
 ## How it works
 
 ```
-crates/zis-core   Rust: GitHub GraphQL/REST client, sweep engine, SQLite cache, filters
-src-tauri         Rust: Tauri commands, keychain, scheduler, tray, notifications
-src               React + TypeScript: the interface and its design system
+crates/zis-model   Types shared by every crate and, through generated bindings, the interface
+crates/zis-query   The filter language: lexer, parser, validation
+crates/zis-github  GitHub GraphQL and REST client, rate-limit governor, device sign-in
+crates/zis-store   SQLite cache: one writer thread, pooled readers, full-text search, outbox, undo journal
+crates/zis-sync    Sweeps, the outbox worker, rules and notifications, the scheduler
+src-tauri          Commands, events, keychain, tray, global shortcut, startup
+src                React interface, design system, motion, mock backend
 ```
 
-- **Discovery** pages through `viewer.repositories` and `repositoriesContributedTo`.
-- **Sweeps** send one GraphQL query per batch of 12 repositories, each aliased as `node(id:)` with `issues(filterBy: { since })`. Repos with more results get follow-up pages. Three batches run at once.
-- **Diffing** compares each result with the cache to produce *new issue*, *new comment*, *closed* and *reopened* events. Activity by you is marked read automatically.
-- **Unread state** is a per-issue record of the last seen update time and comment count.
-- **Storage** is a local SQLite database with full-text search (FTS5) in your app data directory. Nothing is sent anywhere except to `api.github.com`.
+- **Probe, then fetch.** Each sweep asks for the newest update time of up to a hundred repositories per request and fetches only the ones that moved. Issues use `filterBy: { since }`; pull requests page by update time until they reach the last sweep.
+- **Reconcile.** Every six hours the open set of each repository is compared with the cache, which catches closed, transferred and deleted items.
+- **Rate limits.** Every request reports its cost, and each kind of work stops at its own floor: loading history pauses at half the hourly budget, regular sweeps at a tenth, and your own clicks can use all of it. Secondary limits back off.
+- **The outbox.** Every change is applied locally at once and saved with its inverse. It reaches GitHub when the undo window closes. Changes that can't be safely repeated, like posting a comment, are never retried blindly; after a timeout the app checks whether GitHub applied them.
+- **Storage.** A local SQLite database in your app data directory. Nothing is sent anywhere except to GitHub.
 
 ## Development
 
-Requirements: Rust (stable), Node.js 22+, pnpm 10.
+Requirements: Rust (stable, 1.88 or newer), Node.js 22+, pnpm 10.
 
 Linux also needs the WebKitGTK toolchain:
 
@@ -149,35 +211,43 @@ Linux also needs the WebKitGTK toolchain:
 sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev libxdo-dev libssl-dev libdbus-1-dev
 ```
 
-Install dependencies:
-
 ```bash
 pnpm install
-```
-
-Run the desktop app with hot reload:
-
-```bash
 pnpm tauri dev
 ```
 
-Run only the interface in a browser, backed by a mock of 200 repositories and a few thousand issues (no token needed):
+Browser sign-in asks each person for their own OAuth App's Client ID (see [Connect GitHub](#2-connect-github)) and keeps it in the local database, per host. To ship a build with a Client ID already in it, set `ZIS_GITHUB_CLIENT_ID` when you build; the release workflow reads the repository variable of the same name. A Client ID saved in the app wins over the built-in one.
+
+Run only the interface in a browser, against a mock backend with two accounts, 26 repositories and close to 500 issues and pull requests (no token needed):
 
 ```bash
 pnpm dev
 ```
 
-Mock mode accepts URL parameters such as `?theme=paper`, `?accent=violet`, `?density=compact`, `?onboarding=1` and `?latency=400`.
+Add `?fresh` to the URL to start at onboarding.
+
+To check the interface against your own data instead, export a copy of the app's cache as a fixture and load it with `?fixture=<url>`. This reads only the copy and never contacts GitHub. The cache lives in `~/.local/share/dev.theholyonez.zissuesweep` on Linux and `%APPDATA%\dev.theholyonez.zissuesweep` on Windows:
+
+```bash
+mkdir -p /tmp/zis-copy && cp ~/.local/share/dev.theholyonez.zissuesweep/zis.db* /tmp/zis-copy/
+cargo run -p zis-store --example export_fixture -- /tmp/zis-copy/zis.db > /tmp/zis-copy/fixture.json
+```
+
+Serve `fixture.json` from any local server that sends `Access-Control-Allow-Origin: *`, then open `http://localhost:1420/?fixture=http://127.0.0.1:<port>/fixture.json`.
 
 Checks:
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test
+pnpm lint && pnpm typecheck && pnpm test && pnpm e2e
 ```
+
+The browser tests run their own server on port 1430 with a separate dependency cache, so they work while `pnpm tauri dev` holds 1420.
 
 ```bash
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
+
+`src/bindings.ts` is generated from the Rust model by tauri-specta whenever the Rust tests run (`pnpm bindings`), and CI fails if it's out of date.
 
 Build installers for your platform:
 
@@ -185,11 +255,15 @@ Build installers for your platform:
 pnpm tauri build
 ```
 
-TypeScript types for everything the backend returns are generated from the Rust models with `ts-rs` into `src/bindings` whenever the core tests run (`pnpm bindings`).
-
-Pushing a `v*` tag runs the release workflow, which builds installers for Linux and Windows and attaches them to a draft release.
+Pushing a `v*` tag runs the release workflow. It builds the Windows `.exe` and `.msi`, one macOS `.dmg` for Apple silicon and Intel, and the Linux `.deb`, `.rpm` and `.AppImage`, then attaches them with a `SHA256SUMS.txt` to a draft release.
 
 ## License
 
-ZIssueSweep is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE).
-Bundled fonts (Bricolage Grotesque, Instrument Sans, JetBrains Mono) are licensed under the SIL Open Font License.
+ZIssueSweep is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). A few parts keep their own licenses; their full texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which is also installed with the app.
+
+- The radar, split-flap counter, spark and title effects in `src/vendor/reactbits` come from [React Bits](https://reactbits.dev) by David Haz. They stay under their own license, MIT with the Commons Clause, not the GPL: they ship as part of ZIssueSweep, but the components themselves may not be sold or redistributed on their own.
+- Animation runs on [GSAP](https://gsap.com) under its standard no-charge license.
+- Icons are drawn on [Lucide](https://lucide.dev)'s geometry (ISC).
+- Archivo and Martian Mono are licensed under the SIL Open Font License.
+
+Made by [TheHolyOneZ](https://github.com/TheHolyOneZ). More projects on [zsync.eu](https://zsync.eu).

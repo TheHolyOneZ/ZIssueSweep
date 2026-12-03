@@ -6,22 +6,19 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["src/**", "*.json", "*.ts", "!src/bindings", "!src-tauri/gen"]
+    "includes": ["src/**", "e2e/**", "*.json", "*.ts", "!src/bindings.ts", "!src/vendor", "!src-tauri/gen"]
   },
   "formatter": {
     "enabled": true,
     "indentStyle": "space",
     "indentWidth": 2,
-    "lineWidth": 100
+    "lineWidth": 110
   },
   "linter": {
     "enabled": true,
     "rules": {
       "preset": "recommended",
       "a11y": {
-        "noStaticElementInteractions": "off",
-        "useKeyWithClickEvents": "off",
-        "noNoninteractiveElementInteractions": "off",
         "noAutofocus": "off",
         "useSemanticElements": "off"
       },
@@ -29,18 +26,16 @@
         "noDangerouslySetInnerHtml": "off"
       },
       "suspicious": {
-        "noArrayIndexKey": "off",
-        "noDuplicateProperties": "off"
+        "noArrayIndexKey": "off"
+      },
+      "correctness": {
+        "useExhaustiveDependencies": "warn"
+      },
+      "style": {
+        "noNonNullAssertion": "off"
       },
       "complexity": {
         "noImportantStyles": "off"
-      },
-      "style": {
-        "noDescendingSpecificity": "off"
-      },
-      "correctness": {
-        "useExhaustiveDependencies": "warn",
-        "noComponentHookFactories": "off"
       }
     }
   },
@@ -53,7 +48,7 @@
   },
   "css": {
     "parser": {
-      "cssModules": true
+      "tailwindDirectives": true
     },
     "formatter": {
       "enabled": true

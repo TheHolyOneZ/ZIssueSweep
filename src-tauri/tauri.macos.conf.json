@@ -7,15 +7,18 @@
         "title": "ZIssueSweep",
         "width": 1440,
         "height": 900,
-        "minWidth": 980,
-        "minHeight": 620,
+        "minWidth": 880,
+        "minHeight": 600,
         "center": true,
         "decorations": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
-        "trafficLightPosition": { "x": 18, "y": 22 },
+        "trafficLightPosition": {
+          "x": 18,
+          "y": 22
+        },
         "resizable": true,
-        "backgroundColor": "#0a0b0d"
+        "backgroundColor": "#0B1018"
       }
     ]
   }

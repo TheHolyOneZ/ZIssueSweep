@@ -7,3 +7,7 @@ src-tauri/gen/schemas
 .vite
 coverage
 /screenshots
+test-results
+playwright-report
+/src-tauri/gen/
+/.gitignore
