@@ -1599,7 +1599,7 @@ const handlers: MockCommandHandlers = {
       userCode: "WDJB-MJHT",
       verificationUri: "https://github.com/login/device",
       expiresAt: now() + 900_000,
-      intervalSecs: 5,
+      intervalSecs: 2,
     });
   },
   deviceFlowPoll: (() => {
