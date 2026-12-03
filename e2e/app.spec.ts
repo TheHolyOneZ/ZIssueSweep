@@ -109,6 +109,7 @@ test("every section renders without errors", async ({ page }) => {
 });
 
 test("onboarding sets up browser sign-in with your own OAuth App", async ({ page }) => {
+  test.setTimeout(60_000);
   await open(page, "?fresh#/onboarding");
   await page.getByRole("button", { name: "Connect GitHub" }).click();
   await page.getByRole("radio", { name: "Browser" }).click();

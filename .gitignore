@@ -11,3 +11,4 @@ test-results
 playwright-report
 /src-tauri/gen/
 /.gitignore
+/.site5.tmp.mjs
