@@ -18,6 +18,7 @@ const DISCOVERY_TTL_MS: i64 = 6 * 3_600_000;
 const RECONCILE_EVERY_MS: i64 = 6 * 3_600_000;
 const INVOLVED_OVERLAP_MS: i64 = 10 * 60_000;
 const INVOLVED_PAGES: usize = 10;
+const SUBSCRIBED_PER_SWEEP: usize = 20;
 
 struct Ctx<'a> {
     engine: &'a Engine,
@@ -185,6 +186,9 @@ impl Ctx<'_> {
         self.involved().await?;
         let settings = self.engine.store.settings();
         if let Err(Stop::Cancelled) = self.signals().await {
+            return Err(Stop::Cancelled);
+        }
+        if let Err(Stop::Cancelled) = self.subscriptions().await {
             return Err(Stop::Cancelled);
         }
         if settings.sync_pulls {
@@ -757,6 +761,120 @@ impl Ctx<'_> {
             }
         }
         let _ = self.engine.store.mark_deleted(dead).await;
+        Ok(())
+    }
+
+    async fn subscriptions(&mut self) -> Result<(), Stop> {
+        let settings = self.engine.store.settings();
+        if !settings.track_participating {
+            return Ok(());
+        }
+        let account = self
+            .engine
+            .store
+            .account(self.account)
+            .await
+            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+        if !account.notifications_ok {
+            return Ok(());
+        }
+        let since_key = format!("subs_since:{}", self.account);
+        let modified_key = format!("subs_modified:{}", self.account);
+        let (since, modified) = {
+            let (a, b) = (since_key.clone(), modified_key.clone());
+            self.engine
+                .store
+                .read(move |c| {
+                    Ok((
+                        zis_store::settings::kv_get(c, &a)?.and_then(|v| v.parse::<i64>().ok()),
+                        zis_store::settings::kv_get(c, &b)?,
+                    ))
+                })
+                .await
+                .unwrap_or((None, None))
+        };
+        let started = zis_store::now_ms();
+        let since = since
+            .map(|s| s - INVOLVED_OVERLAP_MS)
+            .unwrap_or(started - settings.import_window_days * 86_400_000);
+        let resp = match self.rt.client.thread_notifications(since, modified.as_deref(), self.cancel()).await
+        {
+            Ok(r) => r,
+            Err(GhError::Cancelled) => return Err(Stop::Cancelled),
+            Err(_) => return Ok(()),
+        };
+        let mut complete = true;
+        if !resp.not_modified {
+            let mut added = 0;
+            for n in resp.items.into_iter().filter(|n| n.reason == "manual" && n.kind.is_some()) {
+                let Some(number) = n.number else { continue };
+                if added >= SUBSCRIBED_PER_SWEEP {
+                    complete = false;
+                    break;
+                }
+                if let Ok(Some(_)) =
+                    self.engine.store.find_item(self.host(), n.repo_full.clone(), number).await
+                {
+                    continue;
+                }
+                let (repo, item) =
+                    match self.rt.client.item_by_number(&n.repo_full, number, self.cancel()).await {
+                        Ok(hit) => hit,
+                        Err(e) if e.is_auth() || e.is_rate() || matches!(e, GhError::Cancelled) => {
+                            return Err(stop(e));
+                        }
+                        Err(_) => continue,
+                    };
+                if self.engine.store.was_unfollowed(self.host(), item.node_id.clone()).await.unwrap_or(false)
+                {
+                    continue;
+                }
+                let repo_node = repo.node_id.clone();
+                let tracked = self
+                    .engine
+                    .store
+                    .participant_repos(self.account, self.host(), vec![repo], true)
+                    .await
+                    .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+                let repo_id = match tracked.get(&repo_node) {
+                    Some(Participation::Tracked(id)) => *id,
+                    _ => match self.engine.store.repo_for_node(self.host(), repo_node).await {
+                        Ok(Some(id)) if self.engine.store.repo(id).await.is_ok_and(|r| !r.excluded) => id,
+                        _ => continue,
+                    },
+                };
+                match self
+                    .engine
+                    .store
+                    .apply_items(self.account, self.epoch, repo_id, vec![item], ApplyMode::Incremental)
+                    .await
+                {
+                    Ok(r) => {
+                        self.report.items_touched += r.touched.len() as i64;
+                        self.report.new_items += r.new_items;
+                        let _ = self.engine.store.set_involves_bits(r.touched, involves::FOLLOWING).await;
+                        added += 1;
+                    }
+                    Err(zis_store::StoreError::StaleEpoch) => return Err(Stop::Cancelled),
+                    Err(e) => tracing::warn!("apply failed for a subscribed thread: {e}"),
+                }
+            }
+        }
+        if complete {
+            let value = started.to_string();
+            let last = resp.last_modified.clone();
+            let _ = self
+                .engine
+                .store
+                .raw_write(move |c| {
+                    zis_store::settings::kv_set(c, &since_key, &value)?;
+                    if let Some(lm) = last {
+                        zis_store::settings::kv_set(c, &modified_key, &lm)?;
+                    }
+                    Ok(())
+                })
+                .await;
+        }
         Ok(())
     }
 

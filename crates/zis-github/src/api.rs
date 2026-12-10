@@ -1266,6 +1266,26 @@ impl GithubClient {
         if_modified_since: Option<&str>,
         cancel: &CancellationToken,
     ) -> GhResult<Notifications> {
+        self.notifications_at("/notifications?participating=true&per_page=50", if_modified_since, cancel)
+            .await
+    }
+
+    pub async fn thread_notifications(
+        &self,
+        since: i64,
+        if_modified_since: Option<&str>,
+        cancel: &CancellationToken,
+    ) -> GhResult<Notifications> {
+        let path = format!("/notifications?all=true&participating=false&per_page=100&since={}", iso(since));
+        self.notifications_at(&path, if_modified_since, cancel).await
+    }
+
+    async fn notifications_at(
+        &self,
+        path: &str,
+        if_modified_since: Option<&str>,
+        cancel: &CancellationToken,
+    ) -> GhResult<Notifications> {
         #[derive(Deserialize)]
         struct T {
             id: String,
@@ -1286,15 +1306,7 @@ impl GithubClient {
             full_name: String,
         }
         let resp = self
-            .rest::<Vec<T>>(
-                Method::GET,
-                "/notifications?participating=true&per_page=50",
-                None,
-                None,
-                if_modified_since,
-                Priority::Signals,
-                cancel,
-            )
+            .rest::<Vec<T>>(Method::GET, path, None, None, if_modified_since, Priority::Signals, cancel)
             .await?;
         let not_modified = resp.status == 304;
         let items = resp

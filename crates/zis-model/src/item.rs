@@ -559,6 +559,8 @@ pub struct NewIssueInput {
     pub labels: Vec<String>,
     pub assignees: Vec<String>,
     pub milestone_id: Option<String>,
+    #[serde(default)]
+    pub template: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]

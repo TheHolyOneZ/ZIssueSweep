@@ -382,3 +382,29 @@ async fn issue_templates_fall_back_to_the_owner_defaults() {
     assert_eq!(t.templates.len(), 1);
     assert_eq!(t.templates[0].name, "Bug report");
 }
+
+#[tokio::test]
+async fn template_issues_go_through_graphql_and_fall_back_when_unsupported() {
+    use wiremock::matchers::body_string_contains;
+    let server = MockServer::start().await;
+    Mock::given(body_string_contains("\"template\":\"Bug report\""))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"createIssue": {
+            "issue": {"id": "I_new", "number": 41}}}})))
+        .mount(&server)
+        .await;
+    Mock::given(body_string_contains("\"template\":\"Old host\""))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"errors": [{
+            "message": "InputObject 'CreateIssueInput' doesn't accept argument 'issueTemplate'"}]})))
+        .mount(&server)
+        .await;
+    let c = client(&server, 2000);
+    let cancel = CancellationToken::new();
+    match c.create_issue_from_template("R1", "Crash", "Body", "Bug report", &cancel).await.unwrap() {
+        crate::TemplateCreate::Created(id, n) => assert_eq!((id.as_str(), n), ("I_new", 41)),
+        crate::TemplateCreate::Unsupported => panic!("should be created"),
+    }
+    assert!(matches!(
+        c.create_issue_from_template("R1", "Crash", "Body", "Old host", &cancel).await.unwrap(),
+        crate::TemplateCreate::Unsupported
+    ));
+}

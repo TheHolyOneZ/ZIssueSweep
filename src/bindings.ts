@@ -544,6 +544,7 @@ export type NewIssueInput = {
 	labels: string[],
 	assignees: string[],
 	milestoneId: string | null,
+	template?: string | null,
 };
 
 export type NoticeEvent = {

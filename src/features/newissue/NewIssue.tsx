@@ -731,6 +731,7 @@ function Body() {
         labels: canTriage ? labels : [],
         assignees: [],
         milestoneId: null,
+        template: chosen?.name ?? null,
       });
       clearDraft(DRAFT_KEY);
       void queryClient.invalidateQueries({ queryKey: qk.items() });
@@ -810,7 +811,9 @@ function Body() {
           {target && !canTriage && (
             <p className="flex items-start gap-2 text-xs text-text-3">
               <Icon name="info" size={13} className="mt-px shrink-0" />
-              You're opening this as an outside reporter. The maintainers add labels and assignees.
+              {chosen?.labels.length
+                ? `You're opening this as an outside reporter. GitHub adds this template's labels (${chosen.labels.join(", ")}) and the maintainers handle the rest.`
+                : "You're opening this as an outside reporter. The maintainers add labels and assignees."}
             </p>
           )}
         </div>
