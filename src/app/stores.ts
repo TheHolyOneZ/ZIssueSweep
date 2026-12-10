@@ -91,6 +91,7 @@ export type Overlay =
   | "palette"
   | "shortcuts"
   | "newIssue"
+  | "followLink"
   | "snooze"
   | "labels"
   | "assignees"

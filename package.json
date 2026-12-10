@@ -1,7 +1,7 @@
 {
   "name": "zissuesweep",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Every issue and pull request from every repo you own, maintain or contribute to, in one inbox.",
   "license": "GPL-3.0-or-later",
   "type": "module",

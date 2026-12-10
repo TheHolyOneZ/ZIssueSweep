@@ -32,12 +32,14 @@ impl Store {
     pub async fn save_settings(&self, settings: Settings) -> StoreResult<Settings> {
         let json = serde_json::to_string(&settings)?;
         let saved = settings.clone();
+        let outside = settings.outside_only_mine;
         self.write(ChangeReason::Local, move |ctx| {
             ctx.tx.execute(
                 "INSERT INTO settings(key, value) VALUES('settings', ?1)
                  ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 [json],
             )?;
+            crate::refresh_scopes(ctx, outside)?;
             ctx.dirty(Domain::Settings);
             Ok(())
         })

@@ -10,6 +10,7 @@ pub enum Affiliation {
     Collaborator,
     Contributor,
     Manual,
+    Participant,
 }
 
 impl Affiliation {
@@ -20,6 +21,7 @@ impl Affiliation {
             Affiliation::Collaborator => "collaborator",
             Affiliation::Contributor => "contributor",
             Affiliation::Manual => "manual",
+            Affiliation::Participant => "participant",
         }
     }
 
@@ -29,6 +31,7 @@ impl Affiliation {
             "member" => Affiliation::Member,
             "collaborator" => Affiliation::Collaborator,
             "contributor" => Affiliation::Contributor,
+            "participant" => Affiliation::Participant,
             _ => Affiliation::Manual,
         }
     }
@@ -75,6 +78,33 @@ impl Permission {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncScope {
+    #[default]
+    Auto,
+    All,
+    Mine,
+}
+
+impl SyncScope {
+    pub fn as_db(self) -> Option<&'static str> {
+        match self {
+            SyncScope::Auto => None,
+            SyncScope::All => Some("all"),
+            SyncScope::Mine => Some("mine"),
+        }
+    }
+
+    pub fn from_db(s: Option<&str>) -> Self {
+        match s {
+            Some("all") => SyncScope::All,
+            Some("mine") => SyncScope::Mine,
+            _ => SyncScope::Auto,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub enum HistoryState {
@@ -115,6 +145,8 @@ pub struct Repo {
     pub manual: bool,
     pub present: bool,
     pub hue: Option<i32>,
+    pub scope: SyncScope,
+    pub only_mine: bool,
     pub open_issues: i64,
     pub open_prs: i64,
     pub closed: i64,
@@ -131,6 +163,7 @@ pub struct RepoPatch {
     pub muted: Option<bool>,
     pub excluded: Option<bool>,
     pub hue: Option<i32>,
+    pub scope: Option<SyncScope>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
@@ -193,4 +226,92 @@ pub struct IssueTypeRef {
     pub color: Option<String>,
     #[serde(default)]
     pub description: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct RepoHit {
+    pub host: String,
+    pub full_name: String,
+    pub description: Option<String>,
+    pub stars: i64,
+    pub is_private: bool,
+    pub is_archived: bool,
+    pub has_issues: bool,
+    pub permission: Option<Permission>,
+    pub repo_id: Option<RepoId>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub enum FormFieldKind {
+    Markdown,
+    Input,
+    Textarea,
+    Dropdown,
+    Checkboxes,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FormOption {
+    pub label: String,
+    pub required: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct FormField {
+    pub kind: FormFieldKind,
+    pub id: String,
+    pub label: String,
+    pub description: Option<String>,
+    pub placeholder: Option<String>,
+    pub value: Option<String>,
+    pub render: Option<String>,
+    pub required: bool,
+    pub multiple: bool,
+    pub default_index: Option<i64>,
+    pub options: Vec<FormOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueTemplate {
+    pub file: String,
+    pub name: String,
+    pub about: Option<String>,
+    pub title: Option<String>,
+    pub labels: Vec<String>,
+    pub body: Option<String>,
+    pub fields: Vec<FormField>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ContactLink {
+    pub name: String,
+    pub url: String,
+    pub about: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct IssueTemplates {
+    pub templates: Vec<IssueTemplate>,
+    pub blank_allowed: bool,
+    pub contact_links: Vec<ContactLink>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SimilarIssue {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub state: crate::ItemState,
+    pub state_reason: Option<crate::StateReason>,
+    pub comment_count: i64,
+    pub updated_at: Millis,
+    pub item_id: Option<crate::ItemId>,
 }

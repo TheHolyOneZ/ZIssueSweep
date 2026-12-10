@@ -98,13 +98,13 @@ fn page_of(conn: Option<Connection<GItem>>) -> Page {
     }
 }
 
-fn iso(ms: i64) -> String {
+pub(crate) fn iso(ms: i64) -> String {
     chrono::DateTime::from_timestamp_millis(ms)
         .map(|d| d.to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
         .unwrap_or_default()
 }
 
-fn split_full(full: &str) -> GhResult<(&str, &str)> {
+pub(crate) fn split_full(full: &str) -> GhResult<(&str, &str)> {
     full.split_once('/').ok_or_else(|| GhError::Validation(format!("{full} is not owner/name")))
 }
 

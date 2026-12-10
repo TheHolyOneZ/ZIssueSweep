@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
 import { go } from "@/app/nav";
-import type { Repo, RepoPatch } from "@/bindings";
+import type { Repo, RepoPatch, SyncScope } from "@/bindings";
 import { useAccounts, useRepos } from "@/data/hooks";
 import { commands, errorMessage } from "@/data/ipc";
 import { qk } from "@/data/keys";
@@ -13,6 +13,7 @@ import { hueVars, safeHue } from "@/lib/color";
 import { ago } from "@/lib/time";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
+import { Combo } from "@/ui/Combo";
 import { confirm } from "@/ui/Confirm";
 import { Field, Segmented, TextInput } from "@/ui/Controls";
 import { cn } from "@/ui/cx";
@@ -22,7 +23,7 @@ import { SectionTitle } from "@/ui/Flair";
 import { IconButton } from "@/ui/IconButton";
 import { Popover } from "@/ui/Popover";
 
-type Filter = "all" | "pinned" | "muted" | "excluded" | "errors";
+type Filter = "all" | "pinned" | "mine" | "muted" | "excluded" | "errors";
 
 function Toggle({
   on,
@@ -97,6 +98,63 @@ function HuePicker({ repo, onPick }: { repo: Repo; onPick: (hue: number) => void
             </Button>
           )}
         </div>
+      )}
+    </Popover>
+  );
+}
+
+const SCOPE_TEXT: Record<"all" | "mine", string> = { all: "Everything", mine: "Your threads" };
+
+function ScopeButton({ repo, onPick }: { repo: Repo; onPick: (scope: SyncScope) => void }) {
+  const shown = repo.onlyMine ? "mine" : "all";
+  return (
+    <Popover
+      placement="bottom-start"
+      width={330}
+      trigger={
+        <button
+          type="button"
+          data-scope={shown}
+          aria-label={`What to sweep from ${repo.fullName}: ${SCOPE_TEXT[shown]}`}
+          className="group/scope flex h-7 min-w-0 items-center gap-1.5 rounded-xs px-1.5 text-left text-xs text-text-2 hover:bg-hover hover:text-text-1 data-[open]:bg-hover"
+        >
+          <Icon name={repo.onlyMine ? "person" : "list"} size={12} className="shrink-0 text-text-3" />
+          <span className="truncate">{SCOPE_TEXT[shown]}</span>
+          {repo.scope !== "auto" && (
+            <span className="size-1 shrink-0 rounded-full bg-text-3" title="Set by you" />
+          )}
+        </button>
+      }
+    >
+      {(close) => (
+        <Combo
+          search={false}
+          items={[
+            {
+              id: "auto",
+              label: "Automatic",
+              hint: repo.scope === "auto" ? SCOPE_TEXT[shown] : undefined,
+              checked: repo.scope === "auto",
+            },
+            {
+              id: "all",
+              label: "Everything",
+              hint: "every issue and pull request",
+              checked: repo.scope === "all",
+            },
+            {
+              id: "mine",
+              label: "Your threads",
+              hint: "what you opened, joined or follow",
+              checked: repo.scope === "mine",
+            },
+          ]}
+          onSelect={(it) => {
+            onPick(it.id as SyncScope);
+            close();
+          }}
+          footer="Automatic sweeps everything where you can triage, and only your threads elsewhere."
+        />
       )}
     </Popover>
   );
@@ -188,6 +246,7 @@ export function ReposScreen() {
           (!ql || r.fullName.toLowerCase().includes(ql)) &&
           (filter === "all" ||
             (filter === "pinned" && r.pinned) ||
+            (filter === "mine" && r.onlyMine) ||
             (filter === "muted" && r.muted) ||
             (filter === "excluded" && r.excluded) ||
             (filter === "errors" && !!r.error)),
@@ -208,7 +267,7 @@ export function ReposScreen() {
     overscan: 10,
   });
   const patch = async (r: Repo, p: Partial<RepoPatch>) => {
-    const full: RepoPatch = { pinned: null, muted: null, excluded: null, hue: null, ...p };
+    const full: RepoPatch = { pinned: null, muted: null, excluded: null, hue: null, scope: null, ...p };
     qc.setQueryData<Repo[]>(qk.repos(), (old) =>
       old?.map((x) =>
         x.id === r.id
@@ -218,12 +277,19 @@ export function ReposScreen() {
               muted: full.muted ?? x.muted,
               excluded: full.excluded ?? x.excluded,
               hue: full.hue == null ? x.hue : full.hue < 0 ? null : full.hue,
+              scope: full.scope ?? x.scope,
+              onlyMine: full.scope === "all" ? false : full.scope === "mine" ? true : x.onlyMine,
             }
           : x,
       ),
     );
     try {
       await commands.repoUpdate(r.id, full);
+      if (full.scope) {
+        void qc.invalidateQueries({ queryKey: qk.repos() });
+        void qc.invalidateQueries({ queryKey: qk.items() });
+        void qc.invalidateQueries({ queryKey: qk.countsAll() });
+      }
     } catch (e) {
       toast.error("Couldn't update the repository", errorMessage(e));
       void qc.invalidateQueries({ queryKey: qk.repos() });
@@ -232,6 +298,7 @@ export function ReposScreen() {
   const counts = {
     all: repos?.length ?? 0,
     pinned: repos?.filter((r) => r.pinned).length ?? 0,
+    mine: repos?.filter((r) => r.onlyMine).length ?? 0,
     muted: repos?.filter((r) => r.muted).length ?? 0,
     excluded: repos?.filter((r) => r.excluded).length ?? 0,
     errors: repos?.filter((r) => r.error).length ?? 0,
@@ -268,15 +335,17 @@ export function ReposScreen() {
             options={[
               { value: "all", label: "All", count: counts.all },
               { value: "pinned", label: "Pinned", count: counts.pinned },
+              { value: "mine", label: "Your threads", count: counts.mine },
               { value: "muted", label: "Muted", count: counts.muted },
               { value: "excluded", label: "Excluded", count: counts.excluded },
               { value: "errors", label: "Problems", count: counts.errors },
             ]}
           />
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_150px_64px_64px_64px_84px_112px] items-center gap-3 border-b border-line-1 px-3 pb-2 text-xs font-[600] text-text-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_140px_120px_64px_64px_64px_84px_112px] items-center gap-3 border-b border-line-1 px-3 pb-2 text-xs font-[600] text-text-3">
           <span>Repository</span>
           <span>Synced by</span>
+          <span>Sweeps</span>
           <span className="text-right">Issues</span>
           <span className="text-right">PRs</span>
           <span className="text-right">Unread</span>
@@ -303,7 +372,7 @@ export function ReposScreen() {
                 <div
                   key={r.id}
                   className={cn(
-                    "group/r absolute inset-x-0 grid grid-cols-[minmax(0,1fr)_150px_64px_64px_64px_84px_112px] items-center gap-3 rounded-sm px-3 hover:bg-hover",
+                    "group/r absolute inset-x-0 grid grid-cols-[minmax(0,1fr)_140px_120px_64px_64px_64px_84px_112px] items-center gap-3 rounded-sm px-3 hover:bg-hover",
                     r.excluded && "opacity-50",
                   )}
                   style={{ top: v.start, height: v.size }}
@@ -331,6 +400,7 @@ export function ReposScreen() {
                         {r.isPrivate && <Icon name="lock" size={11} />}
                         {r.isArchived && <span>Archived</span>}
                         {r.manual && <span>Added by hand</span>}
+                        {r.affiliation === "participant" && <span>You take part here</span>}
                         {r.error ? (
                           <span className="truncate text-danger">{r.error}</span>
                         ) : (
@@ -343,6 +413,7 @@ export function ReposScreen() {
                     {acct && <Avatar actor={{ login: acct.login, avatarUrl: acct.avatarUrl }} size={16} />}
                     <span className="truncate">{acct?.login ?? "nobody"}</span>
                   </span>
+                  <ScopeButton repo={r} onPick={(scope) => patch(r, { scope })} />
                   <span className="counter text-right text-sm text-text-1">{r.openIssues}</span>
                   <span className="counter text-right text-sm text-text-1">{r.openPrs}</span>
                   <span

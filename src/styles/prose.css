@@ -5,6 +5,12 @@
   overflow-wrap: anywhere;
 }
 
+.prose.prose-sm {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-2);
+}
+
 .prose > :first-child {
   margin-top: 0;
 }

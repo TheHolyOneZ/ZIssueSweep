@@ -3,7 +3,9 @@ import { go, useNav } from "@/app/nav";
 import { useSelection } from "@/app/stores";
 import type { CloseReason, ItemSummary } from "@/bindings";
 import { act } from "@/data/act";
-import { inTauri } from "@/data/ipc";
+import { queryClient } from "@/data/client";
+import { commands, errorMessage, inTauri } from "@/data/ipc";
+import { qk } from "@/data/keys";
 import { findSummary } from "@/data/patch";
 import { toast } from "@/data/toasts";
 import { today } from "@/lib/day";
@@ -153,4 +155,22 @@ export async function copyText(text: string, what = "Link copied") {
 
 export function summaries(ids: number[]): ItemSummary[] {
   return ids.map(findSummary).filter(Boolean) as ItemSummary[];
+}
+
+export async function follow(item: ItemSummary, on: boolean) {
+  const ref = `${item.repoFullName} #${item.number}`;
+  try {
+    const next = await commands.itemFollow(item.id, on);
+    void queryClient.invalidateQueries({ queryKey: qk.items() });
+    void queryClient.invalidateQueries({ queryKey: qk.countsAll() });
+    void queryClient.invalidateQueries({ queryKey: qk.detail(item.id) });
+    if (on) toast.ok("Following", `${ref} stays in your lists and gets swept.`);
+    else if (next) toast.info("Stopped following", ref);
+    else {
+      toast.info("Stopped following", `${ref} left your lists.`);
+      if (useNav.getState().route.item === item.id) go({ item: null }, { replace: true });
+    }
+  } catch (e) {
+    toast.error(on ? "Couldn't follow it" : "Couldn't stop following it", errorMessage(e));
+  }
 }

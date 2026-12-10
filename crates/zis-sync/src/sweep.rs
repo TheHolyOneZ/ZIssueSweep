@@ -2,11 +2,12 @@ use std::{collections::HashMap, sync::Arc, sync::atomic::Ordering};
 
 use futures::StreamExt;
 
-use zis_github::{GhError, Priority};
+use zis_github::{GhError, Priority, involved_query};
 use zis_model::{
-    AccountId, ApiError, HistoryWindow, RepoId, SyncIssue, SyncPhase, SyncReport, remote::RemoteItem,
+    AccountId, ApiError, HistoryWindow, RepoId, SyncIssue, SyncPhase, SyncReport,
+    remote::{RemoteItem, RemoteRepo},
 };
-use zis_store::{ApplyMode, PrStatusRow, ProbeResult, SyncRepo, involves};
+use zis_store::{ApplyMode, Participation, PrStatusRow, ProbeResult, SyncRepo, involves};
 
 use crate::engine::{Engine, EngineEvent, Runtime, err};
 
@@ -15,6 +16,8 @@ const DELTA_BATCH: usize = 10;
 const OVERLAP_MS: i64 = 120_000;
 const DISCOVERY_TTL_MS: i64 = 6 * 3_600_000;
 const RECONCILE_EVERY_MS: i64 = 6 * 3_600_000;
+const INVOLVED_OVERLAP_MS: i64 = 10 * 60_000;
+const INVOLVED_PAGES: usize = 10;
 
 struct Ctx<'a> {
     engine: &'a Engine,
@@ -179,6 +182,7 @@ impl Ctx<'_> {
         let dirty = self.probe(&repos).await?;
         self.fetch(&repos, &dirty).await?;
         self.reconcile(&repos, &dirty).await?;
+        self.involved().await?;
         let settings = self.engine.store.settings();
         if let Err(Stop::Cancelled) = self.signals().await {
             return Err(Stop::Cancelled);
@@ -621,6 +625,138 @@ impl Ctx<'_> {
             }
             let _ = self.engine.store.set_reconciled(repo.id).await;
         }
+        Ok(())
+    }
+
+    async fn involved(&mut self) -> Result<(), Stop> {
+        let settings = self.engine.store.settings();
+        let has_mine = self.engine.store.has_only_mine(self.account).await.unwrap_or(false);
+        if !settings.track_participating && !has_mine {
+            return Ok(());
+        }
+        let key = format!("involved:{}", self.account);
+        let last: Option<i64> = {
+            let key = key.clone();
+            self.engine
+                .store
+                .read(move |c| Ok(zis_store::settings::kv_get(c, &key)?.and_then(|v| v.parse().ok())))
+                .await
+                .unwrap_or(None)
+        };
+        let started = zis_store::now_ms();
+        let login = self.rt.login.clone();
+        let issues_only = !settings.sync_pulls;
+        let cutoff = started - settings.import_window_days * 86_400_000;
+        let (queries, mode) = match last.filter(|_| !self.full) {
+            Some(wm) => (
+                vec![involved_query(&login, Some(wm - INVOLVED_OVERLAP_MS), false, issues_only)],
+                ApplyMode::Incremental,
+            ),
+            None => (
+                vec![
+                    involved_query(&login, None, true, issues_only),
+                    involved_query(&login, Some(cutoff), false, issues_only),
+                ],
+                if last.is_some() { ApplyMode::Incremental } else { ApplyMode::Import { cutoff } },
+            ),
+        };
+        self.engine.progress(SyncPhase::Fetch, 0, 0, Some("Your threads".into()));
+        let mut complete = true;
+        for q in queries {
+            let mut after = None;
+            for _ in 0..INVOLVED_PAGES {
+                let page = match self.rt.client.search_involved(&q, after.take(), self.cancel()).await {
+                    Ok(p) => p,
+                    Err(e) if e.is_auth() || e.is_rate() || matches!(e, GhError::Cancelled) => {
+                        return Err(stop(e));
+                    }
+                    Err(e) => {
+                        self.report.errors.push(SyncIssue {
+                            repo: None,
+                            account_id: Some(self.account),
+                            message: e.to_string(),
+                        });
+                        complete = false;
+                        break;
+                    }
+                };
+                self.apply_involved(page.hits, mode, settings.track_participating).await?;
+                match page.next {
+                    Some(n) => after = Some(n),
+                    None => break,
+                }
+            }
+        }
+        self.followed().await?;
+        if complete {
+            let value = started.to_string();
+            let _ = self.engine.store.raw_write(move |c| zis_store::settings::kv_set(c, &key, &value)).await;
+        }
+        Ok(())
+    }
+
+    async fn apply_involved(
+        &mut self,
+        hits: Vec<(RemoteRepo, RemoteItem)>,
+        mode: ApplyMode,
+        allow_new: bool,
+    ) -> Result<(), Stop> {
+        if hits.is_empty() {
+            return Ok(());
+        }
+        let repos: Vec<RemoteRepo> = hits.iter().map(|(r, _)| r.clone()).collect();
+        let tracked = self
+            .engine
+            .store
+            .participant_repos(self.account, self.host(), repos, allow_new)
+            .await
+            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+        let mut by_repo: HashMap<RepoId, Vec<RemoteItem>> = HashMap::new();
+        for (repo, item) in hits {
+            if let Some(Participation::Tracked(id)) = tracked.get(&repo.node_id) {
+                by_repo.entry(*id).or_default().push(item);
+            }
+        }
+        for (repo, items) in by_repo {
+            match self.engine.store.apply_items(self.account, self.epoch, repo, items, mode).await {
+                Ok(r) => {
+                    self.report.items_touched += r.touched.len() as i64;
+                    if mode == ApplyMode::Incremental {
+                        self.report.new_items += r.new_items;
+                        self.report.new_comments += r.new_comments;
+                    }
+                    let _ = self.engine.store.set_involves_bits(r.touched, involves::PARTICIPATING).await;
+                }
+                Err(zis_store::StoreError::StaleEpoch) => return Err(Stop::Cancelled),
+                Err(e) => tracing::warn!("apply failed for repo {repo}: {e}"),
+            }
+        }
+        Ok(())
+    }
+
+    async fn followed(&mut self) -> Result<(), Stop> {
+        let nodes = self.engine.store.followed_nodes(self.account, 100).await.unwrap_or_default();
+        if nodes.is_empty() {
+            return Ok(());
+        }
+        let (found, gone) =
+            self.rt.client.nodes_refresh(&nodes, Priority::Sync, self.cancel()).await.map_err(stop)?;
+        let mut by_repo: HashMap<RepoId, Vec<RemoteItem>> = HashMap::new();
+        for (repo_node, _, item) in found {
+            if let Ok(Some(r)) = self.engine.store.repo_for_node(self.host(), repo_node).await {
+                by_repo.entry(r).or_default().push(item);
+            }
+        }
+        for (r, items) in by_repo {
+            self.apply(r, items, ApplyMode::Incremental).await?;
+        }
+        let mut dead = Vec::new();
+        for g in gone {
+            if let Ok(Some(id)) = self.engine.find_node(&self.host(), &g).await {
+                dead.push(id);
+            }
+        }
+        let _ = self.engine.store.mark_deleted(dead).await;
         Ok(())
     }
 

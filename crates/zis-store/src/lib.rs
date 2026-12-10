@@ -9,6 +9,7 @@ mod items;
 mod outbox;
 mod overview;
 mod plan;
+mod reporter;
 mod repos;
 pub mod settings;
 mod triage;
@@ -24,6 +25,7 @@ pub use items::*;
 pub use outbox::*;
 pub use plan::*;
 
+pub use reporter::*;
 pub use repos::*;
 pub use triage::*;
 pub use util::*;
@@ -37,6 +39,8 @@ pub mod involves {
     pub const TEAM_REVIEW_REQUESTED: i64 = 32;
     pub const COMMENTED: i64 = 64;
     pub const REVIEWED: i64 = 128;
+    pub const PARTICIPATING: i64 = 256;
+    pub const FOLLOWING: i64 = 512;
 }
 
 pub fn now_ms() -> i64 {

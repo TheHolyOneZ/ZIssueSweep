@@ -15,7 +15,8 @@ use zis_model::{AccountId, ApiError, Change, ChangeReason, ItemId, Millis, RepoI
 
 use crate::now_ms;
 
-const MIGRATIONS: &[&str] = &[include_str!("schema.sql"), include_str!("plan.sql")];
+const MIGRATIONS: &[&str] =
+    &[include_str!("schema.sql"), include_str!("plan.sql"), include_str!("reporter.sql")];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {
@@ -256,6 +257,11 @@ impl Store {
         rederive_text(&mut conn)?;
 
         let settings = crate::settings::load(&conn).unwrap_or_default();
+        {
+            let tx = conn.transaction()?;
+            crate::recompute_scopes(&tx, settings.outside_only_mine)?;
+            tx.commit()?;
+        }
         let mut readers = Vec::new();
         for _ in 0..4 {
             let r = Connection::open_with_flags(

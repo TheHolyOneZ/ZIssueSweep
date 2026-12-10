@@ -135,6 +135,9 @@ function MoreMenu({ item }: { item: ItemSummary }) {
       icon: "refresh" as const,
       keys: primaryKey("item.refresh"),
     },
+    item.following
+      ? { id: "item.unfollow", label: "Stop following", icon: "bell" as const, keys: undefined }
+      : { id: "item.follow", label: "Follow", icon: "bell" as const, keys: undefined },
     ...(item.snoozedUntil
       ? [{ id: "item.unsnooze", label: "Wake up now", icon: "bell" as const, keys: undefined }]
       : []),

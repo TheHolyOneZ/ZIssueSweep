@@ -92,9 +92,16 @@ export type IconName =
   | "stale"
   | "checks"
   | "x"
-  | "dot";
+  | "dot"
+  | "star";
 
 export const ICON_PATHS: Record<IconName, ReactNode> = {
+  star: (
+    <path
+      data-p="star"
+      d="M10 2.8 11.94 7.73 17.23 8.05 13.14 11.42 14.47 16.55 10 13.7 5.53 16.55 6.86 11.42 2.77 8.05 8.06 7.73z"
+    />
+  ),
   inbox: (
     <>
       <path data-p="tray" d="M3 11.5 5.2 4h9.6l2.2 7.5V16H3z" />
