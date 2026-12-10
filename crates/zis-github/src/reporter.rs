@@ -210,7 +210,46 @@ fn split_hit(node: Value) -> Option<(RemoteRepo, RemoteItem)> {
     Some((repo.into_remote(), item.into_remote()?))
 }
 
+const CREATE_FROM_TEMPLATE: &str = "mutation CreateFromTemplate($repo: ID!, $title: String!, $body: String, $template: String) {
+  createIssue(input: {repositoryId: $repo, title: $title, body: $body, issueTemplate: $template}) { issue { id number } }
+}";
+
+pub enum TemplateCreate {
+    Created(String, i64),
+    Unsupported,
+}
+
 impl GithubClient {
+    pub async fn create_issue_from_template(
+        &self,
+        repo_node: &str,
+        title: &str,
+        body: &str,
+        template: &str,
+        cancel: &CancellationToken,
+    ) -> GhResult<TemplateCreate> {
+        let vars = json!({ "repo": repo_node, "title": title, "body": body, "template": template });
+        match self.mutate(CREATE_FROM_TEMPLATE, vars, cancel).await {
+            Ok(v) => {
+                let issue = &v["createIssue"]["issue"];
+                match (issue["id"].as_str(), issue["number"].as_i64()) {
+                    (Some(id), Some(n)) => Ok(TemplateCreate::Created(id.to_string(), n)),
+                    _ => Err(GhError::Decode("createIssue returned no issue".into())),
+                }
+            }
+            Err(GhError::GraphQl(errors))
+                if !errors.is_empty()
+                    && errors.iter().all(|e| {
+                        e.message.contains("issueTemplate")
+                            || e.message.to_ascii_lowercase().contains("issue template")
+                    }) =>
+            {
+                Ok(TemplateCreate::Unsupported)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub async fn search_involved(
         &self,
         query: &str,

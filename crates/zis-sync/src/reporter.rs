@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use zis_github::{GithubClient, Host, Priority};
+use zis_github::{GithubClient, Host, Priority, TemplateCreate};
 use zis_model::{
     AccountId, ApiError, ApiResult, ErrorKind, GITHUB_HOST, IssueTemplates, ItemId, ItemSummary,
     NewIssueInput, RepoHit, RepoId, SimilarIssue, remote::RemoteRepo,
@@ -246,29 +246,71 @@ impl Engine {
             }
             (None, None) => return Err(ApiError::validation("Pick a repository first")),
         };
-        let (account, rt, full) = match known {
+        let (account, rt, full, mut repo_node) = match known {
             Some(id) => {
                 let (account, rt) = self.runtime_for_repo(id, None).await?;
                 let target = self.store.repo_target(id).await.map_err(err)?;
-                (account, rt, target.full_name())
+                let node = target.node_id.clone();
+                (account, rt, target.full_name(), Some(node))
             }
             None => {
                 let (account, rt) = self.runtime_for_host(&host).await?;
-                (account, rt, input.repo_full_name.clone().unwrap_or_default().trim().to_string())
+                (account, rt, input.repo_full_name.clone().unwrap_or_default().trim().to_string(), None)
             }
         };
-        let milestone = match &input.milestone_id {
-            Some(node) => rt.client.milestone_number(node, &rt.cancel).await.map_err(err)?,
-            None => None,
+        let mut remote = None;
+        let template = input
+            .template
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty() && input.assignees.is_empty() && input.milestone_id.is_none());
+        let mut created = None;
+        if let Some(template) = template {
+            if repo_node.is_none() {
+                let r = rt.client.repo_by_name(&full, &rt.cancel).await.map_err(err)?;
+                repo_node = Some(r.node_id.clone());
+                remote = Some(r);
+            }
+            let node = repo_node.clone().unwrap_or_default();
+            if let TemplateCreate::Created(id, number) = rt
+                .client
+                .create_issue_from_template(&node, title, &input.body, template, &rt.cancel)
+                .await
+                .map_err(err)?
+            {
+                if !input.labels.is_empty()
+                    && let Err(e) = rt.client.add_labels(&full, number, &input.labels, &rt.cancel).await
+                {
+                    tracing::warn!("labels after creating {full}#{number}: {e}");
+                }
+                created = Some(id);
+            }
+        }
+        let node = match created {
+            Some(id) => id,
+            None => {
+                let milestone = match &input.milestone_id {
+                    Some(node) => rt.client.milestone_number(node, &rt.cancel).await.map_err(err)?,
+                    None => None,
+                };
+                rt.client
+                    .create_issue(
+                        &full,
+                        title,
+                        &input.body,
+                        &input.labels,
+                        &input.assignees,
+                        milestone,
+                        &rt.cancel,
+                    )
+                    .await
+                    .map_err(err)?
+                    .0
+            }
         };
-        let (node, _number) = rt
-            .client
-            .create_issue(&full, title, &input.body, &input.labels, &input.assignees, milestone, &rt.cancel)
-            .await
-            .map_err(err)?;
         let repo_id = match known {
             Some(id) => id,
-            None => self.track_repo(account, &host, &rt.client, None, &full, &rt.cancel).await?,
+            None => self.track_repo(account, &host, &rt.client, remote, &full, &rt.cancel).await?,
         };
         let epoch = self.store.epoch(account);
         let (found, _) =

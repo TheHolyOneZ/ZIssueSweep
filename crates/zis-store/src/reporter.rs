@@ -122,8 +122,32 @@ impl Store {
         .await
     }
 
+    pub async fn was_unfollowed(&self, host: String, node: String) -> StoreResult<bool> {
+        self.read(move |c| {
+            Ok(c.query_row(
+                "SELECT EXISTS (SELECT 1 FROM kv WHERE key = ?1)",
+                [format!("unfollowed:{host}:{node}")],
+                |r| r.get(0),
+            )?)
+        })
+        .await
+    }
+
     pub async fn set_following(&self, id: ItemId, on: bool) -> StoreResult<bool> {
         self.write(ChangeReason::Local, move |ctx| {
+            let (host, node): (String, String) =
+                ctx.tx.query_row("SELECT host, node_id FROM items WHERE id=?1", [id], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?;
+            let marker = format!("unfollowed:{host}:{node}");
+            if on {
+                ctx.tx.execute("DELETE FROM kv WHERE key=?1", [&marker])?;
+            } else {
+                ctx.tx.execute(
+                    "INSERT INTO kv(key, value) VALUES(?1, '1') ON CONFLICT(key) DO NOTHING",
+                    [&marker],
+                )?;
+            }
             if on {
                 ctx.tx.execute(
                     "UPDATE items SET involves = involves | ?2 WHERE id=?1",

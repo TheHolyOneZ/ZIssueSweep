@@ -2143,7 +2143,12 @@ const handlers: MockCommandHandlers = {
       createdAt: now(),
       updatedAt: now(),
       closedAt: null,
-      labels: (world.labels.get(repo.id) ?? []).filter((l) => input.labels.includes(l.name)),
+      labels: [
+        ...(world.labels.get(repo.id) ?? []).filter((l) => input.labels.includes(l.name)),
+        ...(TEMPLATES[repo.fullName]?.templates.find((t) => t.name === input.template)?.labels ?? [])
+          .filter((name) => !input.labels.includes(name))
+          .map((name) => ({ name, color: "d73a4a", description: null })),
+      ],
       assignees: input.assignees.map(actor),
       milestone: null,
       issueType: null,

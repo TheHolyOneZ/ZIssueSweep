@@ -4,7 +4,7 @@ use secrecy::SecretString;
 use serde_json::json;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{body_string_contains, method, path},
+    matchers::{body_string_contains, method, path, query_param},
 };
 use zis_github::Host;
 use zis_model::{AccountKind, ChangeKind, Lens, QueryCtx, Scope, TokenStorage};
@@ -331,4 +331,171 @@ fn links_to_issues_parse_in_every_common_form() {
         Some("tauri-apps/tauri".into())
     );
     assert_eq!(parse_repo_ref("tauri desktop", gh), None);
+}
+
+fn lumen_repo() -> serde_json::Value {
+    json!({
+        "id": "R9", "name": "lumen", "nameWithOwner": "upstream/lumen",
+        "owner": {"__typename": "User", "login": "upstream"}, "description": null,
+        "isPrivate": false, "isArchived": false, "isFork": false, "hasIssuesEnabled": true,
+        "pushedAt": null, "viewerPermission": "READ"
+    })
+}
+
+fn stranger_issue(updated: i64) -> serde_json::Value {
+    let mut v = issue(updated, 3, Some(("someone", "Same here")));
+    v["id"] = json!("I_12");
+    v["number"] = json!(12);
+    v["url"] = json!("https://ghe.test/upstream/lumen/issues/12");
+    v["title"] = json!("Search index grows without limit");
+    v["__typename"] = json!("Issue");
+    v["repository"] = json!({"id": "R9", "nameWithOwner": "upstream/lumen"});
+    v
+}
+
+async fn ghe_engine(server: &MockServer) -> (tempfile::TempDir, Store, Arc<Engine>) {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("zis.db")).unwrap();
+    let account = store
+        .upsert_account(NewAccount {
+            host: "ghe.test".into(),
+            user_node_id: "U1".into(),
+            login: "me".into(),
+            name: None,
+            avatar_url: String::new(),
+            kind: AccountKind::Pat,
+            scopes: vec![],
+            secret_ref: "acct:test".into(),
+            storage: TokenStorage::File,
+        })
+        .await
+        .unwrap();
+    let engine: Arc<Engine> = Engine::new(store.clone(), reqwest::Client::new());
+    engine.attach_host(
+        account.id,
+        Host::custom("ghe.test", &server.uri(), &format!("{}/graphql", server.uri()), &server.uri()),
+        "me",
+        SecretString::from("tok"),
+    );
+    (dir, store, engine)
+}
+
+async fn mount_subscription(server: &MockServer, now: i64) {
+    Mock::given(method("GET"))
+        .and(path("/notifications"))
+        .and(query_param("participating", "false"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+            "id": "T1", "reason": "manual", "updated_at": iso(now),
+            "subject": {"url": format!("{}/repos/upstream/lumen/issues/12", server.uri()), "type": "Issue"},
+            "repository": {"node_id": "R9", "full_name": "upstream/lumen"}
+        }])))
+        .with_priority(1)
+        .mount(server)
+        .await;
+    let mut repo = lumen_repo();
+    repo["issueOrPullRequest"] = stranger_issue(now - 1_000);
+    Mock::given(body_string_contains("query ItemByNumber"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"repository": repo}})))
+        .mount(server)
+        .await;
+    Mock::given(body_string_contains("query NodesRefresh"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"data": {"nodes": [stranger_issue(now - 1_000)]}})),
+        )
+        .mount(server)
+        .await;
+}
+
+#[tokio::test]
+async fn threads_you_subscribed_to_by_hand_are_followed_until_you_stop() {
+    let server = MockServer::start().await;
+    let (_dir, store, engine) = ghe_engine(&server).await;
+    let now = zis_store::now_ms();
+    mount_subscription(&server, now).await;
+    mount_common(&server, now - 5_000).await;
+    Mock::given(body_string_contains("query RepoIssuesPage"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"node": {"issues": {
+            "pageInfo": {"hasNextPage": false, "endCursor": null}, "nodes": []}}}})))
+        .mount(&server)
+        .await;
+
+    let report = engine.sweep(false).await.unwrap();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    let id = store
+        .find_item("ghe.test".into(), "upstream/lumen".into(), 12)
+        .await
+        .unwrap()
+        .expect("the subscribed thread comes home");
+    let summary = store.summaries(vec![id]).await.unwrap().pop().unwrap();
+    assert!(summary.following);
+    assert!(!summary.needs_reply);
+    let repo = store.repo(summary.repo_id).await.unwrap();
+    assert!(repo.only_mine);
+
+    assert!(!engine.set_following(id, false).await.unwrap().is_some_and(|s| s.following));
+    assert!(store.find_item("ghe.test".into(), "upstream/lumen".into(), 12).await.unwrap().is_none());
+    store.raw_write(|c| zis_store::settings::kv_set(c, "subs_since:1", "0")).await.unwrap();
+    engine.sweep(false).await.unwrap();
+    assert!(
+        store.find_item("ghe.test".into(), "upstream/lumen".into(), 12).await.unwrap().is_none(),
+        "a thread you stopped following isn't brought back"
+    );
+}
+
+#[tokio::test]
+async fn new_issues_from_a_template_ask_github_to_apply_it() {
+    let server = MockServer::start().await;
+    let (_dir, store, engine) = ghe_engine(&server).await;
+    let now = zis_store::now_ms();
+    Mock::given(body_string_contains("query RepoByName"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"repository": lumen_repo()}})))
+        .mount(&server)
+        .await;
+    Mock::given(body_string_contains("mutation CreateFromTemplate"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"createIssue": {
+            "issue": {"id": "I_12", "number": 12}}}})))
+        .mount(&server)
+        .await;
+    let mut mine = stranger_issue(now);
+    mine["author"] = json!({"login": "me", "avatarUrl": ""});
+    mine["comments"] = json!({"totalCount": 0, "nodes": []});
+    Mock::given(body_string_contains("query NodesRefresh"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data": {"nodes": [mine]}})))
+        .mount(&server)
+        .await;
+    let created = engine
+        .create_issue(zis_model::NewIssueInput {
+            repo_id: None,
+            host: Some("ghe.test".into()),
+            repo_full_name: Some("upstream/lumen".into()),
+            title: "[Bug]: Search index grows".into(),
+            body: "### Version\n\n2.0".into(),
+            labels: vec![],
+            assignees: vec![],
+            milestone_id: None,
+            template: Some("Bug report".into()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(created.number, 12);
+    let bodies: Vec<String> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| String::from_utf8_lossy(&r.body).to_string())
+        .collect();
+    assert!(
+        bodies.iter().any(|b| b.contains("CreateFromTemplate") && b.contains("\"template\":\"Bug report\""))
+    );
+    assert!(
+        !server
+            .received_requests()
+            .await
+            .unwrap()
+            .iter()
+            .any(|r| r.method == wiremock::http::Method::POST && r.url.path().ends_with("/issues"))
+    );
+    assert!(store.repo(created.repo_id).await.unwrap().only_mine);
 }

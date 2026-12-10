@@ -29,7 +29,7 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - Checks which repositories moved with one batched request per fifty repositories, then fetches only those. GitHub's notifications feed, where the token allows it, tells it about mentions and review requests early.
 - Sweeps on an interval you pick and sends a system notification when someone replies, a new issue or pull request opens, a review is requested or submitted, checks fail or you're assigned. Clicking it opens that item. While you're looking at the window, the same news shows as a notice in its corner. It keeps an unread count in the tray and comes forward from anywhere with a global shortcut.
 - Repositories you only report to or contribute to bring in just your threads: what you opened, commented on, were mentioned or assigned in, or follow. One GitHub search per sweep finds them, so a big project you filed one bug on doesn't flood your lists. Switch a repository to everything in Repositories, or all of them in Settings → Sweeping.
-- Issues you open or comment on in any other repository come in too, even when ZIssueSweep never found that repository (Settings → Sweeping → Your threads anywhere).
+- Issues you open or comment on in any other repository come in too, even when ZIssueSweep never found that repository, and so do issues you subscribed to on GitHub once there's activity (Settings → Sweeping → Your threads anywhere; subscriptions need a token that can read notifications).
 - Several GitHub accounts at once, including GitHub Enterprise. A repository two accounts can see is swept once, by the account with the most access, and the issue header lets you pick which account makes a change. API budgets are split and shown per account.
 
 **Triage**
@@ -60,7 +60,7 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - A composer with Markdown preview, `@` mentions, `:emoji:`, and `;` for saved replies. Drafts survive restarts.
 - Labels (with create in place), assignees, milestones, close as completed / not planned / duplicate, reopen, rename. Add and remove sub-issues, and set issue types, where your GitHub supports them.
 - Images open full size in place; links to other issues and pull requests open inside the app when they're in your cache.
-- **New issue** (`N`) works on any repository: search GitHub or paste a link, fill in the maintainers' template or issue form, and see similar issues while you type the title, so you can follow one instead of filing a duplicate. **Finish on GitHub** opens GitHub's own form with everything filled in, for when you need to attach screenshots. Drafts are kept if you close the dialog.
+- **New issue** (`N`) works on any repository: search GitHub or paste a link, fill in the maintainers' template or issue form (GitHub adds the template's labels, like on the website), and see similar issues while you type the title, so you can follow one instead of filing a duplicate. **Finish on GitHub** opens GitHub's own form with everything filled in, for when you need to attach screenshots. Drafts are kept if you close the dialog.
 - **Follow** any issue or pull request from its menu, or paste a link with "Follow an issue by link" in the command palette. Followed threads are swept with your own.
 - **Needs reply** and the **Your turn** filter include your own issues once someone else has answered.
 

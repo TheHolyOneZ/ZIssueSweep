@@ -437,7 +437,7 @@ test("a new issue can go to any repository on GitHub, with its template and a du
   await page.keyboard.type("orchard-dev/pressure");
   await expect(page.getByRole("option", { name: /orchard-dev\/pressure/ })).toBeVisible();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByText("You're opening this as an outside reporter")).toBeVisible();
+  await expect(dialog.getByText("GitHub adds this template's labels (bug)")).toBeVisible();
   await expect(dialog.getByRole("radio", { name: "Bug report" })).toHaveAttribute("aria-checked", "true");
   const title = dialog.getByRole("textbox", { name: "Title" });
   await expect(title).toHaveValue("[Bug]: ");
@@ -463,7 +463,9 @@ test("a new issue can go to any repository on GitHub, with its template and a du
   await expect(page.getByRole("status").filter({ hasText: "Issue opened" })).toBeVisible();
   await expect(dialog).toHaveCount(0);
   await expect(page).toHaveURL(/lens=created/);
-  await expect(page.getByRole("article", { name: "[Bug]: crash when the connection closes" })).toBeVisible();
+  const created = page.getByRole("article", { name: "[Bug]: crash when the connection closes" });
+  await expect(created).toBeVisible();
+  await expect(created.locator("header").getByText("bug", { exact: true })).toBeVisible();
   await page.goto("/#/repos");
   await page.getByPlaceholder("Find a repository").fill("pressure");
   const row = page.locator(".group\\/r").filter({ hasText: "orchard-dev/" });
