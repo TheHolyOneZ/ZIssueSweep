@@ -426,3 +426,123 @@ test("settings use the app's own controls, not the system's", async ({ page }) =
   expect(await native.count()).toBe(0);
   expect(errors).toEqual([]);
 });
+
+test("a new issue can go to any repository on GitHub, with its template and a duplicate check", async ({
+  page,
+}) => {
+  const errors = await openList(page, "#/inbox?lens=created");
+  await page.keyboard.press("n");
+  const dialog = page.getByRole("dialog", { name: "New issue" });
+  await dialog.locator("[data-repo-picker]").click();
+  await page.keyboard.type("orchard-dev/pressure");
+  await expect(page.getByRole("option", { name: /orchard-dev\/pressure/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText("You're opening this as an outside reporter")).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "Bug report" })).toHaveAttribute("aria-checked", "true");
+  const title = dialog.getByRole("textbox", { name: "Title" });
+  await expect(title).toHaveValue("[Bug]: ");
+  await title.fill("[Bug]: crash when the connection closes");
+  const similar = dialog.getByRole("region", { name: "Similar issues" });
+  await expect(similar.getByText("#812")).toBeVisible();
+  await similar
+    .getByRole("listitem")
+    .filter({ hasText: "#812" })
+    .getByRole("button", { name: "Follow" })
+    .click();
+  await expect(similar.getByRole("listitem").filter({ hasText: "#812" })).toContainText("Following");
+  await dialog.getByRole("button", { name: /Open issue/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "A few answers are missing" })).toBeVisible();
+  await expect(dialog.getByText("Required").first()).toBeVisible();
+  await dialog.locator('[data-form-field="version"]').fill("2.4.1");
+  await dialog
+    .locator('[data-form-field="what"]')
+    .fill("The run stops with a panic when the server hangs up.");
+  await dialog.getByRole("button", { name: "Linux" }).click();
+  await dialog.getByRole("checkbox", { name: "I searched the open issues" }).click();
+  await dialog.getByRole("button", { name: /Open issue/ }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Issue opened" })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(/lens=created/);
+  await expect(page.getByRole("article", { name: "[Bug]: crash when the connection closes" })).toBeVisible();
+  await page.goto("/#/repos");
+  await page.getByPlaceholder("Find a repository").fill("pressure");
+  const row = page.locator(".group\\/r").filter({ hasText: "orchard-dev/" });
+  await expect(row.locator("[data-scope]")).toHaveAttribute("data-scope", "mine");
+  await expect(row).toContainText("You take part here");
+  expect(errors).toEqual([]);
+});
+
+test("repositories you don't maintain keep only your threads until you ask for everything", async ({
+  page,
+}) => {
+  const errors = await open(page, "#/repos");
+  await page.getByPlaceholder("Find a repository").fill("shader-park");
+  const row = page.locator(".group\\/r").filter({ hasText: "lumen-tools/shader-park" });
+  await expect(row.locator("[data-scope]")).toHaveAttribute("data-scope", "mine");
+  const issues = async () => Number((await row.locator(".counter").first().textContent())?.trim());
+  const before = await issues();
+  await row.locator("[data-scope]").click();
+  await page.getByRole("option", { name: /^Everything/ }).click();
+  await expect(row.locator("[data-scope]")).toHaveAttribute("data-scope", "all");
+  await expect.poll(issues).toBeGreaterThan(before);
+  await page.goto("/#/settings?tab=sweeping");
+  await expect(page.getByRole("radio", { name: "Your threads" })).toHaveAttribute("aria-checked", "true");
+  expect(errors).toEqual([]);
+});
+
+test("any issue can be followed by link and dropped again", async ({ page }) => {
+  const errors = await open(page);
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type(">follow an issue");
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Follow an issue" });
+  await dialog.getByRole("textbox", { name: "Link" }).fill("nimbus-labs/skyline#9999");
+  await dialog.getByRole("button", { name: "Follow" }).click();
+  await expect(dialog.getByText("was not found")).toBeVisible();
+  await dialog
+    .getByRole("textbox", { name: "Link" })
+    .fill("https://github.com/nimbus-labs/skyline/issues/2210");
+  await dialog.getByRole("button", { name: "Follow" }).click();
+  await expect(dialog).toHaveCount(0);
+  const article = page.getByRole("article", { name: "Windows lose focus after waking from sleep" });
+  await expect(article).toBeVisible();
+  await article.getByRole("button", { name: "More" }).click();
+  await page.getByRole("option", { name: "Stop following" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Stopped following" })).toBeVisible();
+  await expect(page.locator("[data-list]")).not.toContainText("Windows lose focus after waking from sleep");
+  expect(errors).toEqual([]);
+});
+
+test("your turn counts your own issues once someone else answers", async ({ page }) => {
+  await openList(page, "#/inbox?lens=created");
+  const chip = page.getByRole("group", { name: "Quick filters" }).getByRole("button", { name: /Your turn/ });
+  await expect(chip).not.toContainText(/\b0\b/);
+  await chip.click();
+  await expect(page).toHaveURL(/needs-reply/);
+  const first = rows(page).first();
+  await expect(first).toBeVisible();
+  await expect(first).toContainText("Your turn");
+});
+
+test("a closed new issue comes back as a draft until it's discarded", async ({ page }) => {
+  const errors = await openList(page, "#/inbox?lens=created");
+  await page.keyboard.press("n");
+  let dialog = page.getByRole("dialog", { name: "New issue" });
+  await dialog.locator("[data-repo-picker]").click();
+  await page.keyboard.type("paperkite/inkwell");
+  await expect(page.getByRole("option", { name: /paperkite\/inkwell/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("textbox", { name: "Description" })).toHaveValue(/Steps to reproduce/);
+  await dialog.getByRole("textbox", { name: "Title" }).fill("Preview pane flickers on resize");
+  await page.waitForTimeout(450);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("n");
+  dialog = page.getByRole("dialog", { name: "New issue" });
+  await expect(dialog.locator("[data-repo-picker]")).toContainText("paperkite/inkwell");
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("Preview pane flickers on resize");
+  await dialog.getByRole("button", { name: "Discard draft" }).click();
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("");
+  await expect(dialog.getByRole("button", { name: "Discard draft" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

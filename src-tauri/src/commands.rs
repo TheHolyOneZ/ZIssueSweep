@@ -201,8 +201,9 @@ pub async fn repos_list(state: State<'_, AppState>) -> R<Vec<Repo>> {
 #[specta::specta]
 pub async fn repo_update(state: State<'_, AppState>, id: RepoId, patch: RepoPatch) -> R<Repo> {
     let excluded = patch.excluded;
+    let rescoped = patch.scope.is_some();
     let repo = state.store.update_repo(id, patch).await.map_err(store_err)?;
-    if excluded == Some(false) {
+    if excluded == Some(false) || rescoped {
         state.engine.kick();
     }
     Ok(repo)
@@ -329,6 +330,45 @@ pub async fn ops_list(state: State<'_, AppState>) -> R<Vec<OpStatus>> {
 #[specta::specta]
 pub async fn create_issue(state: State<'_, AppState>, input: NewIssueInput) -> R<ItemSummary> {
     state.engine.create_issue(input).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn repo_search(state: State<'_, AppState>, host: Option<String>, text: String) -> R<Vec<RepoHit>> {
+    state.engine.search_repos(host, text).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issue_templates(
+    state: State<'_, AppState>,
+    host: Option<String>,
+    full_name: String,
+) -> R<IssueTemplates> {
+    state.engine.issue_templates(host, full_name).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn issues_similar(
+    state: State<'_, AppState>,
+    host: Option<String>,
+    full_name: String,
+    text: String,
+) -> R<Vec<SimilarIssue>> {
+    state.engine.similar_issues(host, full_name, text).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn item_follow_link(state: State<'_, AppState>, link: String) -> R<ItemSummary> {
+    state.engine.follow_link(link).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn item_follow(state: State<'_, AppState>, id: ItemId, on: bool) -> R<Option<ItemSummary>> {
+    state.engine.set_following(id, on).await
 }
 
 #[tauri::command]
@@ -579,7 +619,12 @@ pub async fn settings_set(app: AppHandle, settings: Settings) -> R<Settings> {
             })
             .await;
     }
-    if discovery_changed || next.closed_history != prev.closed_history || next.sync_pulls != prev.sync_pulls {
+    if discovery_changed
+        || next.closed_history != prev.closed_history
+        || next.sync_pulls != prev.sync_pulls
+        || next.outside_only_mine != prev.outside_only_mine
+        || next.track_participating != prev.track_participating
+    {
         state.engine.kick();
     }
     Ok(saved)

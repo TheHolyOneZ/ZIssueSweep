@@ -22,6 +22,7 @@ interface Props {
   footer?: ReactNode;
   width?: number;
   className?: string;
+  bodyClassName?: string;
   bare?: boolean;
   align?: "center" | "top";
 }
@@ -35,6 +36,7 @@ export function Dialog({
   footer,
   width = 520,
   className,
+  bodyClassName,
   bare,
   align = "center",
 }: Props) {
@@ -114,7 +116,9 @@ export function Dialog({
                 <IconButton icon="close" label="Close" size="sm" onClick={onClose} className="-mt-1 -mr-2" />
               </header>
             )}
-            <div className={cn("min-h-0 flex-1 overflow-y-auto", !bare && "px-5 pb-5")}>{children}</div>
+            <div className={cn("min-h-0 flex-1 overflow-y-auto", !bare && (bodyClassName ?? "px-5 pb-5"))}>
+              {children}
+            </div>
             {footer && (
               <footer className="chrome flex shrink-0 items-center justify-end gap-2 border-t border-line-1 bg-ground/40 px-5 py-3">
                 {footer}

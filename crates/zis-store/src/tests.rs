@@ -535,3 +535,250 @@ async fn reset_all_leaves_a_fresh_install() {
     assert_eq!(store.settings().plan_daily_limit, 4);
     assert_eq!(store.recipes().await.unwrap().len(), 4, "default orders come back after a reset");
 }
+
+fn outside_repo(name: &str) -> RemoteRepo {
+    RemoteRepo {
+        node_id: format!("R_{name}"),
+        owner: "upstream".into(),
+        viewer_permission: Some(zis_model::Permission::Read),
+        ..remote_repo(name)
+    }
+}
+
+fn by(mut it: RemoteItem, who: &str) -> RemoteItem {
+    it.author = Some(actor(who));
+    it
+}
+
+fn answered(mut it: RemoteItem, who: &str) -> RemoteItem {
+    it.comment_count = 1;
+    it.last_comments = vec![RemoteComment {
+        node_id: format!("C_{}", it.number),
+        url: String::new(),
+        author: Some(actor(who)),
+        author_association: None,
+        body: "Can you share the log?".into(),
+        body_html: None,
+        created_at: it.updated_at,
+        updated_at: it.updated_at,
+        edited: false,
+        minimized: None,
+        viewer_can_update: false,
+        viewer_can_delete: false,
+        viewer_did_author: false,
+        reactions: None,
+    }];
+    it
+}
+
+async fn with_outside(store: &Store, account: i64) -> i64 {
+    store
+        .apply_discovery(
+            account,
+            0,
+            "github.com".into(),
+            vec![
+                (remote_repo("zbot"), Affiliation::Owner),
+                (outside_repo("lumen"), Affiliation::Contributor),
+            ],
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    store.repo_by_name("github.com".into(), "upstream".into(), "lumen".into()).await.unwrap().unwrap()
+}
+
+#[tokio::test]
+async fn outside_repositories_keep_only_your_threads() {
+    let (_d, store, account, own) = setup().await;
+    let lumen = with_outside(&store, account).await;
+    assert!(store.repo(lumen).await.unwrap().only_mine);
+    assert!(!store.repo(own).await.unwrap().only_mine);
+    assert!(
+        store.sync_repos(account).await.unwrap().iter().all(|r| r.id != lumen),
+        "outside repositories skip the per-repository sweep"
+    );
+
+    let mut s = store.get_settings().await.unwrap();
+    s.outside_only_mine = false;
+    store.save_settings(s.clone()).await.unwrap();
+    assert!(!store.repo(lumen).await.unwrap().only_mine);
+    let now = now_ms();
+    store
+        .apply_items(
+            account,
+            0,
+            lumen,
+            vec![by(item(1, now), "me"), by(item(2, now), "stranger")],
+            ApplyMode::Incremental,
+        )
+        .await
+        .unwrap();
+    let all = |store: Store| async move {
+        store.list(QueryCtx::new(Scope::All, Lens::All, "repo:upstream/lumen"), 0, 10).await.unwrap()
+    };
+    assert_eq!(all(store.clone()).await.total, 2);
+
+    s.outside_only_mine = true;
+    store.save_settings(s).await.unwrap();
+    let left = all(store.clone()).await;
+    assert_eq!(left.total, 1, "other people's threads go away");
+    assert_eq!(left.items[0].number, 1);
+    assert_eq!(store.list(QueryCtx::new(Scope::All, Lens::All, "cog 2"), 0, 10).await.unwrap().total, 0);
+}
+
+#[tokio::test]
+async fn switching_a_repository_to_everything_starts_a_fresh_import() {
+    let (_d, store, account, _own) = setup().await;
+    let lumen = with_outside(&store, account).await;
+    store
+        .update_repo(
+            lumen,
+            zis_model::RepoPatch { scope: Some(zis_model::SyncScope::All), ..Default::default() },
+        )
+        .await
+        .unwrap();
+    let repo = store.repo(lumen).await.unwrap();
+    assert!(!repo.only_mine);
+    assert_eq!(repo.scope, zis_model::SyncScope::All);
+    let sync = store.sync_repos(account).await.unwrap();
+    let row = sync.iter().find(|r| r.id == lumen).expect("now swept like your own repositories");
+    assert_eq!(row.import_state, "pending");
+
+    store
+        .update_repo(
+            lumen,
+            zis_model::RepoPatch { scope: Some(zis_model::SyncScope::Mine), ..Default::default() },
+        )
+        .await
+        .unwrap();
+    assert!(store.repo(lumen).await.unwrap().only_mine);
+}
+
+#[tokio::test]
+async fn your_turn_covers_your_own_issues_once_someone_answers() {
+    let (_d, store, account, own) = setup().await;
+    let lumen = with_outside(&store, account).await;
+    let now = now_ms();
+    store
+        .apply_items(
+            account,
+            0,
+            own,
+            vec![
+                by(item(1, now), "me"),
+                answered(by(item(2, now), "me"), "maintainer"),
+                answered(by(item(3, now), "me"), "me"),
+                item(4, now),
+            ],
+            ApplyMode::Incremental,
+        )
+        .await
+        .unwrap();
+    store
+        .apply_items(
+            account,
+            0,
+            lumen,
+            vec![answered(by(item(5, now), "me"), "maintainer"), by(item(6, now), "me")],
+            ApplyMode::Incremental,
+        )
+        .await
+        .unwrap();
+    let mut waiting: Vec<i64> = store
+        .list(QueryCtx::new(Scope::All, Lens::NeedsReply, ""), 0, 20)
+        .await
+        .unwrap()
+        .items
+        .iter()
+        .map(|i| i.number)
+        .collect();
+    waiting.sort();
+    assert_eq!(waiting, vec![2, 4, 5]);
+    let created =
+        store.list(QueryCtx::new(Scope::All, Lens::Created, "is:needs-reply"), 0, 20).await.unwrap();
+    let mut mine: Vec<i64> = created.items.iter().map(|i| i.number).collect();
+    mine.sort();
+    assert_eq!(mine, vec![2, 5]);
+    assert!(created.items.iter().all(|i| i.needs_reply));
+}
+
+#[tokio::test]
+async fn participant_repositories_stay_while_you_have_threads_there() {
+    let (_d, store, account, _own) = setup().await;
+    let now = now_ms();
+    let tracked = store
+        .participant_repos(
+            account,
+            "github.com".into(),
+            vec![outside_repo("far"), outside_repo("gone")],
+            true,
+        )
+        .await
+        .unwrap();
+    let id = |n: &str| match tracked.get(&format!("R_{n}")) {
+        Some(Participation::Tracked(id)) => *id,
+        _ => panic!("{n} should be tracked"),
+    };
+    let (far, gone) = (id("far"), id("gone"));
+    assert!(store.repo(far).await.unwrap().only_mine);
+    assert_eq!(store.repo(far).await.unwrap().affiliation, Affiliation::Participant);
+    store.apply_items(account, 0, far, vec![by(item(1, now), "me")], ApplyMode::Incremental).await.unwrap();
+
+    store
+        .apply_discovery(
+            account,
+            0,
+            "github.com".into(),
+            vec![(remote_repo("zbot"), Affiliation::Owner)],
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    assert!(store.repo(far).await.unwrap().present, "a repository with your issue stays");
+    assert!(!store.repo(gone).await.unwrap().present, "an empty one is dropped");
+
+    let skipped =
+        store.participant_repos(account, "github.com".into(), vec![remote_repo("zbot")], true).await.unwrap();
+    assert!(matches!(skipped.get("R_zbot"), Some(Participation::Skipped)), "your own repos sync in full");
+}
+
+#[tokio::test]
+async fn unfollowing_a_thread_you_never_joined_removes_it() {
+    let (_d, store, account, _own) = setup().await;
+    let lumen = with_outside(&store, account).await;
+    let now = now_ms();
+    store.apply_items(account, 0, lumen, vec![item(7, now)], ApplyMode::Incremental).await.unwrap();
+    let id = store.find_item("github.com".into(), "upstream/lumen".into(), 7).await.unwrap().unwrap();
+    assert!(store.set_following(id, true).await.unwrap());
+    let summary = store.summaries(vec![id]).await.unwrap().pop().unwrap();
+    assert!(summary.following);
+    assert!(!summary.needs_reply, "following a thread doesn't mean you owe a reply");
+    assert_eq!(store.followed_nodes(account, 10).await.unwrap(), vec!["I_7".to_string()]);
+
+    let mut s = store.get_settings().await.unwrap();
+    s.outside_only_mine = false;
+    store.save_settings(s.clone()).await.unwrap();
+    s.outside_only_mine = true;
+    store.save_settings(s).await.unwrap();
+    assert!(store.find_item("github.com".into(), "upstream/lumen".into(), 7).await.unwrap().is_some());
+
+    assert!(!store.set_following(id, false).await.unwrap());
+    assert!(store.find_item("github.com".into(), "upstream/lumen".into(), 7).await.unwrap().is_none());
+}
+
+#[test]
+fn scope_rules_follow_access() {
+    use zis_model::SyncScope::*;
+    assert!(!wants_only_mine(Auto, true, false, true));
+    assert!(wants_only_mine(Auto, false, true, true));
+    assert!(!wants_only_mine(Auto, false, true, false));
+    assert!(
+        wants_only_mine(Auto, false, false, false),
+        "repositories found through your threads stay narrow"
+    );
+    assert!(!wants_only_mine(All, false, false, true));
+    assert!(wants_only_mine(Mine, true, false, false));
+}

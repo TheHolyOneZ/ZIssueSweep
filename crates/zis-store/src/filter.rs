@@ -60,6 +60,25 @@ fn not_snoozed(env: &Env, sql: &mut Sql) -> String {
 
 const NOT_MUTED: &str = "(r.muted = 0 AND i.muted = 0)";
 
+const CALLED_IN: i64 =
+    involves::ASSIGNED | involves::MENTIONED | involves::TEAM_MENTIONED | involves::REVIEW_REQUESTED;
+
+pub fn waits_on_me(kind: ItemKind, inv: i64, comment_count: i64, only_mine: bool) -> bool {
+    let authored = inv & involves::AUTHOR != 0;
+    let answered_mine = authored && kind == ItemKind::Issue && comment_count > 0;
+    if only_mine { answered_mine || inv & CALLED_IN != 0 } else { !authored || answered_mine }
+}
+
+fn waits_on_me_sql() -> String {
+    let author = involves::AUTHOR;
+    format!(
+        "(CASE WHEN r.only_mine = 1
+              THEN ((i.involves & {author}) != 0 AND i.kind = 'issue' AND i.comment_count > 0)
+                   OR (i.involves & {CALLED_IN}) != 0
+              ELSE (i.involves & {author}) = 0 OR (i.kind = 'issue' AND i.comment_count > 0) END)"
+    )
+}
+
 pub fn lens_clause(lens: Lens, env: &Env, sql: &mut Sql) {
     match lens {
         Lens::Inbox => {
@@ -90,10 +109,7 @@ pub fn lens_clause(lens: Lens, env: &Env, sql: &mut Sql) {
         }
         Lens::NeedsReply => {
             let ns = not_snoozed(env, sql);
-            sql.push(format!(
-                "(i.involves & {}) = 0 AND i.last_actor_is_me = 0 AND {ns} AND {NOT_MUTED}",
-                involves::AUTHOR
-            ));
+            sql.push(format!("i.last_actor_is_me = 0 AND {} AND {ns} AND {NOT_MUTED}", waits_on_me_sql()));
         }
         Lens::Created => sql.push(format!("(i.involves & {}) != 0", involves::AUTHOR)),
         Lens::Stale => {
@@ -232,10 +248,7 @@ pub fn query_clauses(q: &Query, env: &Env, sql: &mut Sql) {
         sql.push(env.unread());
     }
     if q.needs_reply {
-        sql.push(format!(
-            "i.state = 'open' AND (i.involves & {}) = 0 AND i.last_actor_is_me = 0",
-            involves::AUTHOR
-        ));
+        sql.push(format!("i.state = 'open' AND i.last_actor_is_me = 0 AND {}", waits_on_me_sql()));
     }
     if q.mentioned {
         sql.push(format!("(i.involves & {}) != 0", involves::MENTIONED | involves::TEAM_MENTIONED));

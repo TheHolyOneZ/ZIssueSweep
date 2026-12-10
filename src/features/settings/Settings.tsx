@@ -590,6 +590,30 @@ function Sweeping({ s }: { s: FullSettings }) {
           onChange={(v) => saveSettings({ includeContributed: v })}
         />
       </Row>
+      <Row
+        title="Repositories you don't maintain"
+        hint="Projects where you report or contribute but can't triage. Your threads keeps what you opened, commented on, were mentioned or assigned in, or follow. Each repository can differ in Repositories."
+      >
+        <Segmented
+          label="Repositories you don't maintain"
+          value={s.outsideOnlyMine ? "mine" : "all"}
+          onChange={(v) => saveSettings({ outsideOnlyMine: v === "mine" })}
+          options={[
+            { value: "mine", label: "Your threads" },
+            { value: "all", label: "Everything" },
+          ]}
+        />
+      </Row>
+      <Row
+        title="Your threads anywhere"
+        hint="Also bring in issues and pull requests you open or comment on in any other repository, found with one GitHub search per sweep."
+      >
+        <Switch
+          label="Your threads anywhere"
+          checked={s.trackParticipating}
+          onChange={(v) => saveSettings({ trackParticipating: v })}
+        />
+      </Row>
       <Row title="Forks">
         <Switch
           label="Include forks"

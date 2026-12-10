@@ -39,6 +39,11 @@ export const commands = {
 	undo: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<UndoOutcome>("undo", { token }, options),
 	opsList: (options?: InvokeOptions) => __TAURI_INVOKE<OpStatus[]>("ops_list", undefined, options),
 	createIssue: (input: NewIssueInput, options?: InvokeOptions) => __TAURI_INVOKE<ItemSummary>("create_issue", { input }, options),
+	repoSearch: (host: string | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<RepoHit[]>("repo_search", { host, text }, options),
+	issueTemplates: (host: string | null, fullName: string, options?: InvokeOptions) => __TAURI_INVOKE<IssueTemplates>("issue_templates", { host, fullName }, options),
+	issuesSimilar: (host: string | null, fullName: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<SimilarIssue[]>("issues_similar", { host, fullName, text }, options),
+	itemFollowLink: (link: string, options?: InvokeOptions) => __TAURI_INVOKE<ItemSummary>("item_follow_link", { link }, options),
+	itemFollow: (id: number, on: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ItemSummary | null>("item_follow", { id, on }, options),
 	labelsList: (repoId: number, refresh: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Label[]>("labels_list", { repoId, refresh }, options),
 	labelSave: (repoId: number, current: string | null, input: LabelInput, options?: InvokeOptions) => __TAURI_INVOKE<Label>("label_save", { repoId, current, input }, options),
 	labelDelete: (repoId: number, name: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("label_delete", { repoId, name }, options),
@@ -157,7 +162,7 @@ export type Actor = {
 	avatarUrl: string,
 };
 
-export type Affiliation = "owner" | "member" | "collaborator" | "contributor" | "manual";
+export type Affiliation = "owner" | "member" | "collaborator" | "contributor" | "manual" | "participant";
 
 export type ApiError = {
 	kind: ErrorKind,
@@ -259,6 +264,12 @@ export type Comment = {
 	pending: boolean,
 };
 
+export type ContactLink = {
+	name: string,
+	url: string,
+	about: string | null,
+};
+
 export type Corners = "round" | "sharp";
 
 export type Counts = {
@@ -327,6 +338,27 @@ export type FileStatus = "added" | "removed" | "modified" | "renamed" | "copied"
 
 export type FocusStyle = "outline" | "brackets" | "tint";
 
+export type FormField = {
+	kind: FormFieldKind,
+	id: string,
+	label: string,
+	description: string | null,
+	placeholder: string | null,
+	value: string | null,
+	render: string | null,
+	required: boolean,
+	multiple: boolean,
+	defaultIndex: number | null,
+	options: FormOption[],
+};
+
+export type FormFieldKind = "markdown" | "input" | "textarea" | "dropdown" | "checkboxes";
+
+export type FormOption = {
+	label: string,
+	required: boolean,
+};
+
 export type GroupBy = "repo" | "owner" | "milestone" | "assignee" | "none";
 
 export type GroupRule = "mostOpen" | "fewestOpen" | "oldestIssue" | "recentActivity" | "pinnedFirst" | "mostPlanned" | "name";
@@ -334,6 +366,22 @@ export type GroupRule = "mostOpen" | "fewestOpen" | "oldestIssue" | "recentActiv
 export type HistoryState = "off" | "pending" | "done";
 
 export type HistoryWindow = "off" | "days90" | "days365" | "all";
+
+export type IssueTemplate = {
+	file: string,
+	name: string,
+	about: string | null,
+	title: string | null,
+	labels: string[],
+	body: string | null,
+	fields: FormField[],
+};
+
+export type IssueTemplates = {
+	templates: IssueTemplate[],
+	blankAllowed: boolean,
+	contactLinks: ContactLink[],
+};
 
 export type IssueTypeRef = {
 	id: string,
@@ -411,6 +459,7 @@ export type ItemSummary = {
 	snoozedUntil: number | null,
 	needsReply: boolean,
 	mentioned: boolean,
+	following: boolean,
 	locked: boolean,
 	pr: PrSummary | null,
 	parent: ItemRef | null,
@@ -487,7 +536,9 @@ export type NavigateEvent = {
 };
 
 export type NewIssueInput = {
-	repoId: number,
+	repoId: number | null,
+	host: string | null,
+	repoFullName: string | null,
 	title: string,
 	body: string,
 	labels: string[],
@@ -670,6 +721,8 @@ export type Repo = {
 	manual: boolean,
 	present: boolean,
 	hue: number | null,
+	scope: SyncScope,
+	onlyMine: boolean,
 	openIssues: number,
 	openPrs: number,
 	closed: number,
@@ -685,11 +738,24 @@ export type RepoAccess = {
 	permission: Permission | null,
 };
 
+export type RepoHit = {
+	host: string,
+	fullName: string,
+	description: string | null,
+	stars: number,
+	isPrivate: boolean,
+	isArchived: boolean,
+	hasIssues: boolean,
+	permission: Permission | null,
+	repoId: number | null,
+};
+
 export type RepoPatch = {
 	pinned: boolean | null,
 	muted: boolean | null,
 	excluded: boolean | null,
 	hue: number | null,
+	scope: SyncScope | null,
 };
 
 export type Review = {
@@ -772,6 +838,8 @@ export type Settings = {
 	staleDays?: number,
 	closedHistory?: HistoryWindow,
 	includeContributed?: boolean,
+	outsideOnlyMine?: boolean,
+	trackParticipating?: boolean,
 	includeForks?: boolean,
 	includeArchived?: boolean,
 	syncPulls?: boolean,
@@ -805,6 +873,17 @@ export type Settings = {
 };
 
 export type Signal = "sodium" | "helium" | "mercury" | "xenon";
+
+export type SimilarIssue = {
+	number: number,
+	title: string,
+	url: string,
+	state: ItemState,
+	stateReason: StateReason | null,
+	commentCount: number,
+	updatedAt: number,
+	itemId: number | null,
+};
 
 export type Snippet = {
 	id: string,
@@ -856,6 +935,8 @@ export type SyncReport = {
 	historyLoaded: number,
 	errors: SyncIssue[],
 };
+
+export type SyncScope = "auto" | "all" | "mine";
 
 export type SyncState = {
 	running: boolean,
@@ -962,6 +1043,11 @@ export type MockCommandHandlers = {
     undo: (args: { token: string }) => UndoOutcome | Promise<UndoOutcome>,
     opsList: () => OpStatus[] | Promise<OpStatus[]>,
     createIssue: (args: { input: NewIssueInput }) => ItemSummary | Promise<ItemSummary>,
+    repoSearch: (args: { host: string | null; text: string }) => RepoHit[] | Promise<RepoHit[]>,
+    issueTemplates: (args: { host: string | null; fullName: string }) => IssueTemplates | Promise<IssueTemplates>,
+    issuesSimilar: (args: { host: string | null; fullName: string; text: string }) => SimilarIssue[] | Promise<SimilarIssue[]>,
+    itemFollowLink: (args: { link: string }) => ItemSummary | Promise<ItemSummary>,
+    itemFollow: (args: { id: number; on: boolean }) => ItemSummary | null | Promise<ItemSummary | null>,
     labelsList: (args: { repoId: number; refresh: boolean }) => Label[] | Promise<Label[]>,
     labelSave: (args: { repoId: number; current: string | null; input: LabelInput }) => Label | Promise<Label>,
     labelDelete: (args: { repoId: number; name: string }) => null | Promise<null>,
@@ -1060,6 +1146,11 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): void 
             case "undo": return mockCommandHandler(mockHandlers.undo, "undo", args);
             case "ops_list": return mockCommandHandler(mockHandlers.opsList, "ops_list", args);
             case "create_issue": return mockCommandHandler(mockHandlers.createIssue, "create_issue", args);
+            case "repo_search": return mockCommandHandler(mockHandlers.repoSearch, "repo_search", args);
+            case "issue_templates": return mockCommandHandler(mockHandlers.issueTemplates, "issue_templates", args);
+            case "issues_similar": return mockCommandHandler(mockHandlers.issuesSimilar, "issues_similar", args);
+            case "item_follow_link": return mockCommandHandler(mockHandlers.itemFollowLink, "item_follow_link", args);
+            case "item_follow": return mockCommandHandler(mockHandlers.itemFollow, "item_follow", args);
             case "labels_list": return mockCommandHandler(mockHandlers.labelsList, "labels_list", args);
             case "label_save": return mockCommandHandler(mockHandlers.labelSave, "label_save", args);
             case "label_delete": return mockCommandHandler(mockHandlers.labelDelete, "label_delete", args);

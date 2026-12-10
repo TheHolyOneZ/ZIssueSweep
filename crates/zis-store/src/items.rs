@@ -26,7 +26,7 @@ pub const SUMMARY_COLS: &str =
     i.unread_kind, i.seen_comment_count, i.snoozed_until, i.involves, i.last_actor_is_me, i.locked,
     p.item_id, p.is_draft, p.review_decision, p.checks_state, p.mergeable, p.additions, p.deletions,
     p.changed_files, p.head_ref, p.base_ref, i.parent_ref, i.sub_total, i.sub_completed,
-    pl.item_id, pl.day, pl.hide, pl.rank, pl.remind_at, pl.note != ''";
+    pl.item_id, pl.day, pl.hide, pl.rank, pl.remind_at, pl.note != '', r.only_mine";
 
 pub fn item_url(host: &str, full_name: &str, kind: ItemKind, number: i64) -> String {
     let base = repo_url(host, full_name);
@@ -123,8 +123,11 @@ pub fn row_summary(r: &Row) -> rusqlite::Result<ItemSummary> {
         },
         unread,
         snoozed_until: r.get(28)?,
-        needs_reply: state == ItemState::Open && inv & involves::AUTHOR == 0 && !last_actor_is_me,
+        needs_reply: state == ItemState::Open
+            && !last_actor_is_me
+            && crate::filter::waits_on_me(kind, inv, comment_count, r.get(51)?),
         mentioned: inv & (involves::MENTIONED | involves::TEAM_MENTIONED) != 0,
+        following: inv & involves::FOLLOWING != 0,
         locked: r.get(31)?,
         pr,
         parent,

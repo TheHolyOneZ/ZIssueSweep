@@ -8,6 +8,7 @@
 
 A desktop inbox for GitHub issues and pull requests across every repository you own, maintain or contribute to.
 Read, reply, review, label, assign and merge without opening a single repo page.
+If you mostly report bugs to other people's projects, it keeps track of those too: open an issue on any repository, check whether someone already reported it, and see when a maintainer answers.
 
 Linux, Windows and macOS. Built with Tauri 2, Rust, React and TypeScript.
 
@@ -27,6 +28,8 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - Finds every repository you own, every organization repository you belong to, every one you collaborate on, and optionally every one you contributed to. Add any other repository by `owner/name`.
 - Checks which repositories moved with one batched request per fifty repositories, then fetches only those. GitHub's notifications feed, where the token allows it, tells it about mentions and review requests early.
 - Sweeps on an interval you pick and sends a system notification when someone replies, a new issue or pull request opens, a review is requested or submitted, checks fail or you're assigned. Clicking it opens that item. While you're looking at the window, the same news shows as a notice in its corner. It keeps an unread count in the tray and comes forward from anywhere with a global shortcut.
+- Repositories you only report to or contribute to bring in just your threads: what you opened, commented on, were mentioned or assigned in, or follow. One GitHub search per sweep finds them, so a big project you filed one bug on doesn't flood your lists. Switch a repository to everything in Repositories, or all of them in Settings → Sweeping.
+- Issues you open or comment on in any other repository come in too, even when ZIssueSweep never found that repository (Settings → Sweeping → Your threads anywhere).
 - Several GitHub accounts at once, including GitHub Enterprise. A repository two accounts can see is swept once, by the account with the most access, and the issue header lets you pick which account makes a change. API budgets are split and shown per account.
 
 **Triage**
@@ -57,6 +60,9 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - A composer with Markdown preview, `@` mentions, `:emoji:`, and `;` for saved replies. Drafts survive restarts.
 - Labels (with create in place), assignees, milestones, close as completed / not planned / duplicate, reopen, rename. Add and remove sub-issues, and set issue types, where your GitHub supports them.
 - Images open full size in place; links to other issues and pull requests open inside the app when they're in your cache.
+- **New issue** (`N`) works on any repository: search GitHub or paste a link, fill in the maintainers' template or issue form, and see similar issues while you type the title, so you can follow one instead of filing a duplicate. **Finish on GitHub** opens GitHub's own form with everything filled in, for when you need to attach screenshots. Drafts are kept if you close the dialog.
+- **Follow** any issue or pull request from its menu, or paste a link with "Follow an issue by link" in the command palette. Followed threads are swept with your own.
+- **Needs reply** and the **Your turn** filter include your own issues once someone else has answered.
 
 **Pull requests**
 - Lists for review requested, mine, failing checks, ready to merge and drafts.
@@ -71,7 +77,7 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - **Board**: columns by label, assignee, milestone or state. Dragging a card between columns makes the change on GitHub.
 - **Overview**: unread and waiting-on-you counters, a radar of every repository by owner and by how recently it moved, 26 weeks of opened and closed items, and who has waited longest for you.
 - **Activity**: every change the sweeper saw, filterable, kept for 90 days.
-- **Repositories**: pin, mute, exclude, recolor, add and remove.
+- **Repositories**: pin, mute, exclude, recolor, add and remove, and choose whether each one sweeps everything or only your threads.
 - **Start over** in Settings → Data: rescan everything from scratch while keeping your accounts and preferences, or reset everything back to a fresh install.
 - **Appearance**: seven themes (Night watch, Blackout for OLED screens, Dusk, Forest, High contrast, Day watch and Sepia) or match the system. Four signal colors (sodium amber, helium pink, mercury cyan, xenon white). The item your keys act on is marked with an outline, corner brackets or just a tint. Rounded or sharp corners, zoom from 90 to 140 percent (`Ctrl +`, `Ctrl −`, `Ctrl 0`), repository names with or without their owner, cozy or compact rows, a startup animation you can turn off, and Full, Calm or Off motion. The system's reduce-motion setting counts as Calm.
 - **Sound**: short sounds for sweeping, snoozing, closing, sending, merging, notices and errors, in three sets (Sonar, Relay, Glass), with a volume slider. "Everything" adds a tick for moving through lists. They're synthesized as they play, so there are no audio files.
@@ -196,6 +202,7 @@ src                React interface, design system, motion, mock backend
 ```
 
 - **Probe, then fetch.** Each sweep asks for the newest update time of up to a hundred repositories per request and fetches only the ones that moved. Issues use `filterBy: { since }`; pull requests page by update time until they reach the last sweep.
+- **Your threads.** Repositories you don't maintain skip the probe. One `involves:` search per sweep picks up whatever changed in threads you're part of, anywhere on GitHub.
 - **Reconcile.** Every six hours the open set of each repository is compared with the cache, which catches closed, transferred and deleted items.
 - **Rate limits.** Every request reports its cost, and each kind of work stops at its own floor: loading history pauses at half the hourly budget, regular sweeps at a tenth, and your own clicks can use all of it. Secondary limits back off.
 - **The outbox.** Every change is applied locally at once and saved with its inverse. It reaches GitHub when the undo window closes. Changes that can't be safely repeated, like posting a comment, are never retried blindly; after a timeout the app checks whether GitHub applied them.
@@ -238,10 +245,8 @@ Serve `fixture.json` from any local server that sends `Access-Control-Allow-Orig
 Checks:
 
 ```bash
-pnpm lint && pnpm typecheck && pnpm test && pnpm e2e
+pnpm lint && pnpm typecheck && pnpm test
 ```
-
-The browser tests run their own server on port 1430 with a separate dependency cache, so they work while `pnpm tauri dev` holds 1420.
 
 ```bash
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace

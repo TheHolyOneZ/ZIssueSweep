@@ -437,7 +437,15 @@ export interface World {
   items: SeedItem[];
 }
 
-export const INV = { AUTHOR: 1, ASSIGNED: 2, MENTIONED: 4, REVIEW: 16, COMMENTED: 64 };
+export const INV = {
+  AUTHOR: 1,
+  ASSIGNED: 2,
+  MENTIONED: 4,
+  REVIEW: 16,
+  COMMENTED: 64,
+  PARTICIPATING: 256,
+  FOLLOWING: 512,
+};
 
 export function buildWorld(now = Date.now()): World {
   if (fixture) return fixtureWorld(fixture);
@@ -536,6 +544,8 @@ export function buildWorld(now = Date.now()): World {
       manual: false,
       present: true,
       hue: null,
+      scope: "auto",
+      onlyMine: false,
       openIssues: 0,
       openPrs: 0,
       closed: 0,
@@ -636,6 +646,7 @@ export function buildWorld(now = Date.now()): World {
         snoozedUntil: state === "open" && r() < 0.04 ? now + Math.floor(r() * 5 + 1) * 86400000 : null,
         needsReply: false,
         mentioned,
+        following: false,
         locked: false,
         pr:
           kind === "pr"
@@ -665,6 +676,8 @@ export function buildWorld(now = Date.now()): World {
         commentCount > 0 &&
         seed.perm !== "read" &&
         r() < 0.5;
+      if (state === "open" && authorMe && kind === "issue" && commentCount > 0 && lastActor !== me)
+        s.needsReply = true;
       s.snippet = snippetFor(s, r);
       items.push({ s, involves, lastActorIsMe: lastActor === me, seed: Math.floor(r() * 1e9), host });
       itemId++;

@@ -2,8 +2,8 @@ use std::collections::HashMap;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use zis_model::{
-    AccountId, Affiliation, ChangeReason, HistoryState, Label, Milestone, MilestoneState, Permission, Repo,
-    RepoAccess, RepoId, RepoPatch,
+    AccountId, Affiliation, ChangeReason, HistoryState, ItemId, Label, Milestone, MilestoneState, Permission,
+    Repo, RepoAccess, RepoId, RepoPatch, SyncScope,
     remote::{RemoteLabel, RemoteMilestone, RemoteRepo},
 };
 
@@ -59,7 +59,7 @@ const REPO_SELECT: &str = "
            r.has_issues, r.pushed_at, r.pinned, r.muted, r.excluded, r.manual, r.present, r.hue,
            COALESCE(c.open_issues, 0), COALESCE(c.open_prs, 0), COALESCE(c.closed, 0),
            s.backfill_window, s.backfill_done_at, r.status, r.status_detail, s.last_error,
-           COALESCE(c.unread, 0), s.last_fetch_at
+           COALESCE(c.unread, 0), s.last_fetch_at, r.scope, r.only_mine
     FROM repos r
     LEFT JOIN repo_sync s ON s.repo_id = r.id
     LEFT JOIN (
@@ -103,6 +103,8 @@ fn row_repo(r: &rusqlite::Row) -> rusqlite::Result<Repo> {
         manual: r.get(14)?,
         present: r.get(15)?,
         hue: r.get(16)?,
+        scope: SyncScope::from_db(r.get::<_, Option<String>>(27)?.as_deref()),
+        only_mine: r.get(28)?,
         open_issues: r.get(17)?,
         open_prs: r.get(18)?,
         closed: r.get(19)?,
@@ -203,6 +205,10 @@ pub fn accounts_for_repo(c: &Connection, repo: RepoId) -> StoreResult<Vec<(Accou
     Ok(rows)
 }
 
+pub(crate) fn upsert_remote_repo(ctx: &mut WriteCtx<'_>, host: &str, r: &RemoteRepo) -> StoreResult<RepoId> {
+    upsert_repo(ctx, host, r, false)
+}
+
 fn upsert_repo(ctx: &mut WriteCtx<'_>, host: &str, r: &RemoteRepo, manual: bool) -> StoreResult<RepoId> {
     let id: RepoId = ctx.tx.query_row(
         "INSERT INTO repos(host, node_id, owner, name, description, is_private, is_archived, is_fork, has_issues,
@@ -233,7 +239,7 @@ fn upsert_repo(ctx: &mut WriteCtx<'_>, host: &str, r: &RemoteRepo, manual: bool)
     Ok(id)
 }
 
-fn reassign_sync_accounts(ctx: &mut WriteCtx<'_>) -> StoreResult<()> {
+pub(crate) fn reassign_sync_accounts(ctx: &mut WriteCtx<'_>) -> StoreResult<()> {
     ctx.tx.execute(
         "UPDATE repos SET sync_account_id = (
             SELECT a.account_id FROM repo_access a JOIN accounts x ON x.id = a.account_id
@@ -245,6 +251,88 @@ fn reassign_sync_accounts(ctx: &mut WriteCtx<'_>) -> StoreResult<()> {
         [],
     )?;
     Ok(())
+}
+
+const MAINTAINED: &str = "EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id
+    AND (a.affiliation IN ('owner', 'member', 'collaborator', 'manual')
+         OR a.permission IN ('triage', 'write', 'maintain', 'admin')))";
+
+const CONTRIBUTED: &str =
+    "EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id = r.id AND a.affiliation = 'contributor')";
+
+pub fn wants_only_mine(
+    scope: SyncScope,
+    maintained: bool,
+    contributed: bool,
+    outside_only_mine: bool,
+) -> bool {
+    match scope {
+        SyncScope::All => false,
+        SyncScope::Mine => true,
+        SyncScope::Auto if maintained => false,
+        SyncScope::Auto if contributed => outside_only_mine,
+        SyncScope::Auto => true,
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ScopeFlips {
+    pub to_mine: Vec<RepoId>,
+    pub to_all: Vec<RepoId>,
+    pub pruned: Vec<ItemId>,
+}
+
+pub fn recompute_scopes(c: &Connection, outside_only_mine: bool) -> StoreResult<ScopeFlips> {
+    let rows: Vec<(RepoId, bool, Option<String>, bool, bool)> = c
+        .prepare(&format!("SELECT r.id, r.only_mine, r.scope, {MAINTAINED}, {CONTRIBUTED} FROM repos r"))?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
+        .collect::<Result<_, _>>()?;
+    let mut flips = ScopeFlips::default();
+    for (id, current, scope, maintained, contributed) in rows {
+        let want =
+            wants_only_mine(SyncScope::from_db(scope.as_deref()), maintained, contributed, outside_only_mine);
+        if want == current {
+            continue;
+        }
+        c.execute("UPDATE repos SET only_mine=?2 WHERE id=?1", params![id, want])?;
+        if want {
+            flips.to_mine.push(id);
+        } else {
+            c.execute(
+                "UPDATE repo_sync SET import_state='pending', issues_wm=NULL, prs_wm=NULL, last_reconcile_at=NULL,
+                     backfill_window=NULL, backfill_issue_cursor=NULL, backfill_pr_cursor=NULL, backfill_done_at=NULL
+                 WHERE repo_id=?1",
+                [id],
+            )?;
+            flips.to_all.push(id);
+        }
+    }
+    if !flips.to_mine.is_empty() {
+        let doomed: Vec<ItemId> = c
+            .prepare(
+                "SELECT i.id FROM items i WHERE i.repo_id IN rarray(?1) AND i.involves = 0
+                   AND NOT EXISTS (SELECT 1 FROM plans p WHERE p.item_id = i.id)",
+            )?
+            .query_map([crate::id_array(&flips.to_mine)], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        if !doomed.is_empty() {
+            c.execute("DELETE FROM items_fts WHERE rowid IN rarray(?1)", [crate::id_array(&doomed)])?;
+            c.execute("DELETE FROM items WHERE id IN rarray(?1)", [crate::id_array(&doomed)])?;
+        }
+        flips.pruned = doomed;
+    }
+    Ok(flips)
+}
+
+pub(crate) fn refresh_scopes(ctx: &mut WriteCtx<'_>, outside_only_mine: bool) -> StoreResult<ScopeFlips> {
+    let flips = recompute_scopes(&ctx.tx, outside_only_mine)?;
+    for id in flips.to_mine.iter().chain(&flips.to_all) {
+        ctx.touch_repo(*id);
+    }
+    for id in &flips.pruned {
+        ctx.remove(*id);
+    }
+    Ok(flips)
 }
 
 impl Store {
@@ -312,8 +400,21 @@ impl Store {
                 seen.push(id);
             }
             ctx.tx.execute(
-                "DELETE FROM repo_access WHERE account_id=?1 AND seen_at < ?2",
+                "UPDATE repo_access SET affiliation='participant'
+                 WHERE account_id=?1 AND seen_at < ?2 AND affiliation != 'manual'
+                   AND EXISTS (SELECT 1 FROM items i WHERE i.repo_id = repo_access.repo_id
+                               AND i.involves != 0 AND i.deleted_at IS NULL)",
                 params![account, ctx.now],
+            )?;
+            ctx.tx.execute(
+                "DELETE FROM repo_access WHERE account_id=?1 AND seen_at < ?2 AND affiliation != 'participant'",
+                params![account, ctx.now],
+            )?;
+            ctx.tx.execute(
+                "DELETE FROM repo_access WHERE account_id=?1 AND affiliation='participant'
+                   AND NOT EXISTS (SELECT 1 FROM items i WHERE i.repo_id = repo_access.repo_id
+                                   AND i.involves != 0 AND i.deleted_at IS NULL)",
+                [account],
             )?;
             ctx.tx.execute(
                 "UPDATE repos SET present=0, absent_since=COALESCE(absent_since, ?1)
@@ -325,6 +426,8 @@ impl Store {
                 [ctx.now - 7 * 86_400_000],
             )?;
             reassign_sync_accounts(ctx)?;
+            let outside = ctx.settings.outside_only_mine;
+            refresh_scopes(ctx, outside)?;
             ctx.counts_dirty_all();
             Ok(seen.len())
         })
@@ -347,6 +450,8 @@ impl Store {
             )?;
             ctx.tx.execute("UPDATE repos SET excluded=0 WHERE id=?1", [id])?;
             reassign_sync_accounts(ctx)?;
+            let outside = ctx.settings.outside_only_mine;
+            refresh_scopes(ctx, outside)?;
             ctx.touch_repo(id);
             Ok(id)
         })
@@ -367,6 +472,11 @@ impl Store {
             if let Some(v) = patch.hue {
                 let hue = (v >= 0).then_some(v.rem_euclid(360));
                 ctx.tx.execute("UPDATE repos SET hue=?2 WHERE id=?1", params![id, hue])?;
+            }
+            if let Some(scope) = patch.scope {
+                ctx.tx.execute("UPDATE repos SET scope=?2 WHERE id=?1", params![id, scope.as_db()])?;
+                let outside = ctx.settings.outside_only_mine;
+                refresh_scopes(ctx, outside)?;
             }
             ctx.touch_repo(id);
             Ok(())
@@ -408,7 +518,7 @@ impl Store {
                         (SELECT COUNT(*) FROM items i WHERE i.repo_id=r.id AND i.kind='issue' AND i.state='open' AND i.deleted_at IS NULL),
                         (SELECT COUNT(*) FROM items i WHERE i.repo_id=r.id AND i.kind='pr' AND i.state='open' AND i.deleted_at IS NULL)
                  FROM repos r JOIN repo_sync s ON s.repo_id = r.id
-                 WHERE r.sync_account_id = ?1 AND r.present = 1 AND r.excluded = 0
+                 WHERE r.sync_account_id = ?1 AND r.present = 1 AND r.excluded = 0 AND r.only_mine = 0
                  ORDER BY r.pinned DESC, r.pushed_at DESC",
             )?;
             let rows = stmt

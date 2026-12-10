@@ -54,7 +54,7 @@ pub const PR_CORE: &str = "fragment PrCore on PullRequest {
   statusCheckRollup { state }
 }";
 
-const RATE: &str = "rateLimit { cost remaining resetAt limit }";
+pub(crate) const RATE: &str = "rateLimit { cost remaining resetAt limit }";
 
 pub fn render(doc: &str, caps: Caps) -> String {
     let mut out = String::with_capacity(doc.len());
@@ -81,7 +81,7 @@ pub fn render(doc: &str, caps: Caps) -> String {
     out
 }
 
-fn with_fragments(op: &str, fragments: &[&str], caps: Caps) -> String {
+pub(crate) fn with_fragments(op: &str, fragments: &[&str], caps: Caps) -> String {
     let mut doc = String::from(op);
     for f in fragments {
         doc.push('\n');

@@ -9,8 +9,8 @@ use tokio_util::sync::CancellationToken;
 use zis_github::{GhError, GithubClient, Host, Priority};
 use zis_model::{
     AccountBudget, AccountId, Action, ActionReceipt, ApiError, ApiResult, ErrorKind, FileDiff, IssueTypeRef,
-    ItemDetail, ItemId, ItemKind, ItemSummary, Label, LabelInput, Milestone, MilestoneInput, NewIssueInput,
-    OpStatus, RepoId, SyncPhase, SyncReport, SyncState, UndoOutcome, UserRef,
+    ItemDetail, ItemId, ItemKind, Label, LabelInput, Milestone, MilestoneInput, OpStatus, RepoId, SyncPhase,
+    SyncReport, SyncState, UndoOutcome, UserRef,
 };
 use zis_store::{ApplyMode, Store, Submit, compensate};
 
@@ -396,46 +396,6 @@ impl Engine {
             ),
         };
         rt.client.render_markdown(&text, context.as_deref(), &rt.cancel).await.map_err(err)
-    }
-
-    pub async fn create_issue(&self, input: NewIssueInput) -> ApiResult<ItemSummary> {
-        if input.title.trim().is_empty() {
-            return Err(ApiError::validation("An issue needs a title"));
-        }
-        let (account, rt) = self.runtime_for_repo(input.repo_id, None).await?;
-        let target = self.store.repo_target(input.repo_id).await.map_err(err)?;
-        let milestone = match &input.milestone_id {
-            Some(node) => rt.client.milestone_number(node, &rt.cancel).await.map_err(err)?,
-            None => None,
-        };
-        let (node, _number) = rt
-            .client
-            .create_issue(
-                &target.full_name(),
-                input.title.trim(),
-                &input.body,
-                &input.labels,
-                &input.assignees,
-                milestone,
-                &rt.cancel,
-            )
-            .await
-            .map_err(err)?;
-        let epoch = self.store.epoch(account);
-        let (found, _) =
-            rt.client.nodes_refresh(&[node], Priority::Interactive, &rt.cancel).await.map_err(err)?;
-        let items: Vec<_> = found.into_iter().map(|(_, _, item)| item).collect();
-        let report = self
-            .store
-            .apply_items(account, epoch, input.repo_id, items, ApplyMode::Targeted)
-            .await
-            .map_err(err)?;
-        let id = *report
-            .touched
-            .first()
-            .ok_or_else(|| ApiError::other("Created, but GitHub hasn't indexed it yet"))?;
-        self.store.mark_seen_quiet(id).await.map_err(err)?;
-        self.store.summaries(vec![id]).await.map_err(err)?.pop().ok_or_else(|| ApiError::other("missing"))
     }
 
     pub async fn act(&self, action: Action, as_account: Option<AccountId>) -> ApiResult<ActionReceipt> {

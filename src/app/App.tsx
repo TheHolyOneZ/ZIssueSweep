@@ -8,6 +8,7 @@ import { BoardScreen } from "@/features/board/Board";
 import { InboxScreen } from "@/features/inbox/InboxScreen";
 import { Lightbox } from "@/features/item/Lightbox";
 import { ItemPickers } from "@/features/item/Pickers";
+import { FollowLink } from "@/features/newissue/FollowLink";
 import { NewIssue } from "@/features/newissue/NewIssue";
 import { Onboarding } from "@/features/onboarding/Onboarding";
 import { OverviewScreen } from "@/features/overview/Overview";
@@ -150,6 +151,7 @@ export function App() {
         <Palette />
         <Shortcuts />
         <NewIssue />
+        <FollowLink />
         <AutoPlan />
         <RecipeEditor />
         <ItemPickers />

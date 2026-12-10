@@ -221,3 +221,164 @@ async fn device_start_explains_setup_mistakes() {
     let code = auth::device_start(&http, &host, "good-id").await.unwrap();
     assert_eq!(code.user_code, "WDJB-MJHT");
 }
+
+const BUG_FORM: &str = r#"name: Bug report
+description: Something is broken
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to fill this out!
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: 1.2.3
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: shell
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      multiple: true
+      options:
+        - Windows
+        - macOS
+        - Linux
+      default: 2
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Before you post
+      options:
+        - label: I searched for duplicates
+          required: true
+        - label: I can help fix it
+  - type: unknown
+    attributes:
+      label: Skipped
+"#;
+
+const FEATURE_MD: &str = "---\nname: Feature request\nabout: Suggest an idea\ntitle: ''\nlabels: enhancement, idea\n---\n\n**Describe the idea**\n";
+
+#[test]
+fn issue_templates_read_forms_markdown_and_config() {
+    let parsed = crate::parse_templates(vec![
+        ("feature.md".into(), FEATURE_MD.into()),
+        ("bug.yml".into(), BUG_FORM.into()),
+        ("config.yml".into(), "blank_issues_enabled: false\ncontact_links:\n  - name: Questions\n    url: https://github.com/acme/zbot/discussions\n    about: Ask here\n  - name: Bad\n    url: javascript:alert(1)\n".into()),
+        ("notes.txt".into(), "ignored".into()),
+    ]);
+    assert!(!parsed.blank_allowed);
+    assert_eq!(parsed.contact_links.len(), 1, "only web links survive");
+    assert_eq!(parsed.contact_links[0].name, "Questions");
+    assert_eq!(parsed.templates.len(), 2);
+
+    let bug = &parsed.templates[0];
+    assert_eq!(bug.name, "Bug report");
+    assert_eq!(bug.title.as_deref(), Some("[Bug]: "));
+    assert_eq!(bug.labels, vec!["bug", "triage"]);
+    let kinds: Vec<_> = bug.fields.iter().map(|f| f.kind).collect();
+    use zis_model::FormFieldKind::*;
+    assert_eq!(kinds, vec![Markdown, Input, Textarea, Dropdown, Checkboxes]);
+    assert!(bug.fields[1].required);
+    assert_eq!(bug.fields[1].placeholder.as_deref(), Some("1.2.3"));
+    assert_eq!(bug.fields[2].render.as_deref(), Some("shell"));
+    assert!(bug.fields[3].multiple);
+    assert_eq!(bug.fields[3].default_index, Some(2));
+    assert!(bug.fields[4].options[0].required);
+    assert!(!bug.fields[4].options[1].required);
+
+    let feature = &parsed.templates[1];
+    assert_eq!(feature.name, "Feature request");
+    assert_eq!(feature.title, None);
+    assert_eq!(feature.labels, vec!["enhancement", "idea"]);
+    assert_eq!(feature.body.as_deref(), Some("**Describe the idea**"));
+    assert!(feature.fields.is_empty());
+}
+
+#[test]
+fn markdown_templates_without_front_matter_keep_their_text() {
+    let parsed = crate::parse_templates(vec![("ISSUE_TEMPLATE.md".into(), "## Steps\n\n1.\n".into())]);
+    assert!(parsed.blank_allowed);
+    assert_eq!(parsed.templates[0].name, "ISSUE TEMPLATE");
+    assert_eq!(parsed.templates[0].body.as_deref(), Some("## Steps\n\n1."));
+}
+
+#[test]
+fn similar_issue_search_keeps_the_telling_words() {
+    assert_eq!(
+        crate::similar_terms("The app crashes when I open the settings on Windows", 4),
+        vec!["crashes", "open", "settings", "windows"]
+    );
+    assert!(crate::similar_terms("it is a bug", 4) == vec!["bug"]);
+    assert!(crate::similar_terms("a b", 4).is_empty());
+}
+
+#[test]
+fn involved_queries_narrow_by_state_and_time() {
+    let q = crate::involved_query("octo", None, true, false);
+    assert!(q.contains("involves:octo") && q.contains("is:open") && !q.contains("updated:"));
+    let q = crate::involved_query("octo", Some(0), false, true);
+    assert!(q.contains("updated:>=1970-01-01T00:00:00Z") && q.contains("is:issue"));
+}
+
+#[tokio::test]
+async fn involved_search_splits_repository_and_item() {
+    let server = MockServer::start().await;
+    let node = serde_json::json!({
+        "__typename": "Issue", "id": "I_9", "number": 9, "url": "https://ghe.test/upstream/lumen/issues/9",
+        "title": "Theme resets", "body": "", "state": "OPEN", "stateReason": null, "createdAt": "2026-12-01T00:00:00Z",
+        "updatedAt": "2026-12-02T00:00:00Z", "closedAt": null, "locked": false, "authorAssociation": "NONE",
+        "viewerCanUpdate": true, "viewerDidAuthor": true, "author": {"login": "me", "avatarUrl": ""},
+        "repository": {"id": "R9", "name": "lumen", "nameWithOwner": "upstream/lumen",
+            "owner": {"__typename": "Organization", "login": "upstream"}, "description": null, "isPrivate": false,
+            "isArchived": false, "isFork": false, "hasIssuesEnabled": true, "pushedAt": null, "viewerPermission": "READ"},
+        "milestone": null, "labels": {"nodes": []}, "assignees": {"nodes": []},
+        "comments": {"totalCount": 0, "nodes": []}, "reactions": {"totalCount": 0}
+    });
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"search": {
+            "pageInfo": {"hasNextPage": true, "endCursor": "c2"}, "nodes": [node, null]}}})))
+        .mount(&server)
+        .await;
+    let page =
+        client(&server, 2000).search_involved("involves:me", None, &CancellationToken::new()).await.unwrap();
+    assert_eq!(page.next.as_deref(), Some("c2"));
+    assert_eq!(page.hits.len(), 1);
+    let (repo, item) = &page.hits[0];
+    assert_eq!((repo.owner.as_str(), repo.name.as_str()), ("upstream", "lumen"));
+    assert_eq!(repo.viewer_permission, Some(zis_model::Permission::Read));
+    assert_eq!(item.number, 9);
+}
+
+#[tokio::test]
+async fn issue_templates_fall_back_to_the_owner_defaults() {
+    use wiremock::matchers::body_string_contains;
+    let server = MockServer::start().await;
+    Mock::given(body_string_contains("query IssueTemplates"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"repository": {
+            "upper": null, "lower": null, "single": null, "rootSingle": null, "docsSingle": null}}})))
+        .mount(&server)
+        .await;
+    Mock::given(body_string_contains("query OrgTemplates"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"data": {"repository": {
+            "upper": {"entries": [
+                {"name": "bug.yml", "type": "blob", "object": {"text": BUG_FORM, "isTruncated": false}},
+                {"name": "huge.md", "type": "blob", "object": {"text": "x", "isTruncated": true}},
+                {"name": "nested", "type": "tree", "object": {}}
+            ]},
+            "root": null}}})))
+        .mount(&server)
+        .await;
+    let t = client(&server, 2000).issue_templates("acme/zbot", &CancellationToken::new()).await.unwrap();
+    assert_eq!(t.templates.len(), 1);
+    assert_eq!(t.templates[0].name, "Bug report");
+}

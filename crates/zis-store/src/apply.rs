@@ -301,6 +301,9 @@ fn compute_involves(
     if comments_by_me {
         bits |= involves::COMMENTED;
     }
+    if let Some(o) = old {
+        bits |= o.involves & (involves::PARTICIPATING | involves::FOLLOWING);
+    }
     bits
 }
 

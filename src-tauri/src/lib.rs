@@ -1,6 +1,7 @@
 mod commands;
 mod events;
 mod notify;
+mod screen;
 mod shortcut;
 mod state;
 mod tray;
@@ -47,6 +48,11 @@ pub fn specta_builder() -> Builder<Wry> {
             commands::undo,
             commands::ops_list,
             commands::create_issue,
+            commands::repo_search,
+            commands::issue_templates,
+            commands::issues_similar,
+            commands::item_follow_link,
+            commands::item_follow,
             commands::labels_list,
             commands::label_save,
             commands::label_delete,
@@ -288,6 +294,9 @@ pub fn run() {
                 } else if !settings.autostart && enabled {
                     let _ = manager.disable();
                 }
+            }
+            if let Some(w) = handle.get_webview_window("main") {
+                screen::keep_on_screen(&w);
             }
             if std::env::args().any(|a| a == "--hidden")
                 && let Some(w) = handle.get_webview_window("main")

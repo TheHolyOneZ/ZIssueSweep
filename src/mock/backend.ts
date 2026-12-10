@@ -8,6 +8,7 @@ import {
   type Counts,
   events,
   type Facet,
+  type IssueTemplates,
   type ItemDetail,
   type ItemSummary,
   type Lens,
@@ -20,6 +21,8 @@ import {
   type QueueGroup,
   type ReactionGroup,
   type Recipe,
+  type Repo,
+  type RepoHit,
   type Rule,
   type SavedView,
   type Settings,
@@ -64,6 +67,8 @@ const settings: Required<Settings> = {
   staleDays: 30,
   closedHistory: "days365",
   includeContributed: true,
+  outsideOnlyMine: true,
+  trackParticipating: true,
   includeForks: false,
   includeArchived: false,
   syncPulls: true,
@@ -457,9 +462,25 @@ function meFor(host: string) {
   return fixture?.me[host] ?? (host === GHE ? ME_GHE : ME);
 }
 
+const MAINTAINER_AFFILIATIONS = new Set(["owner", "member", "collaborator", "manual"]);
+const TRIAGE_UP = new Set(["triage", "write", "maintain", "admin"]);
+
+function onlyMine(r: Repo): boolean {
+  if (r.scope === "all") return false;
+  if (r.scope === "mine") return true;
+  if (r.access.some((a) => MAINTAINER_AFFILIATIONS.has(a.affiliation) || TRIAGE_UP.has(a.permission ?? "")))
+    return false;
+  if (r.access.some((a) => a.affiliation === "contributor")) return settings.outsideOnlyMine;
+  return true;
+}
+
+function inScope(i: SeedItem, repo: Repo) {
+  return !onlyMine(repo) || i.involves !== 0 || i.s.following;
+}
+
 function visible(i: SeedItem) {
   const repo = world.repos.find((r) => r.id === i.s.repoId);
-  return !!repo && !repo.excluded && repo.present;
+  return !!repo && !repo.excluded && repo.present && inScope(i, repo);
 }
 
 function isSnoozed(i: SeedItem) {
@@ -765,7 +786,8 @@ function emitItems(ids: number[], reason: "sync" | "op" | "undo" | "local" = "op
 
 function repoStats() {
   for (const r of world.repos) {
-    const its = world.items.filter((i) => i.s.repoId === r.id);
+    r.onlyMine = onlyMine(r);
+    const its = world.items.filter((i) => i.s.repoId === r.id && inScope(i, r));
     r.openIssues = its.filter((i) => i.s.kind === "issue" && i.s.state === "open").length;
     r.openPrs = its.filter((i) => i.s.kind === "pr" && i.s.state === "open").length;
     r.closed = its.filter((i) => i.s.state !== "open").length;
@@ -1542,6 +1564,332 @@ seedActivity();
 
 const oauthClients = new Map<string, string>();
 
+interface CatalogueIssue {
+  number: number;
+  title: string;
+  state: ItemSummary["state"];
+  stateReason: ItemSummary["stateReason"];
+  commentCount: number;
+  ageDays: number;
+  author: string;
+}
+
+const CATALOGUE: { fullName: string; description: string; stars: number; issues: CatalogueIssue[] }[] = [
+  {
+    fullName: "orchard-dev/pressure",
+    description: "Load testing for HTTP and gRPC services",
+    stars: 18_400,
+    issues: [
+      {
+        number: 812,
+        title: "Crash when the target closes the connection early",
+        state: "open",
+        stateReason: null,
+        commentCount: 14,
+        ageDays: 3,
+        author: "talia-m",
+      },
+      {
+        number: 640,
+        title: "Report shows negative latency on Windows",
+        state: "closed",
+        stateReason: "completed",
+        commentCount: 6,
+        ageDays: 90,
+        author: "jun-park",
+      },
+      {
+        number: 777,
+        title: "Crash on startup when the config has a trailing comma",
+        state: "closed",
+        stateReason: "duplicate",
+        commentCount: 2,
+        ageDays: 21,
+        author: "okafor",
+      },
+    ],
+  },
+  {
+    fullName: "nimbus-labs/skyline",
+    description: "A tiling window manager for Wayland",
+    stars: 9_200,
+    issues: [
+      {
+        number: 2210,
+        title: "Windows lose focus after waking from sleep",
+        state: "open",
+        stateReason: null,
+        commentCount: 31,
+        ageDays: 12,
+        author: "rhea-b",
+      },
+    ],
+  },
+  {
+    fullName: "paperkite/inkwell",
+    description: "Markdown editor with live preview",
+    stars: 3_100,
+    issues: [],
+  },
+  {
+    fullName: "fernhill/tidewater",
+    description: "Database migrations that run in CI",
+    stars: 640,
+    issues: [],
+  },
+];
+
+const NO_TEMPLATES: IssueTemplates = { templates: [], blankAllowed: true, contactLinks: [] };
+
+const TEMPLATES: Record<string, IssueTemplates> = {
+  "orchard-dev/pressure": {
+    blankAllowed: false,
+    contactLinks: [
+      {
+        name: "Questions and help",
+        url: "https://github.com/orchard-dev/pressure/discussions",
+        about: "Ask how to use pressure in Discussions.",
+      },
+    ],
+    templates: [
+      {
+        file: "bug.yml",
+        name: "Bug report",
+        about: "Something crashed or gave a wrong result",
+        title: "[Bug]: ",
+        labels: ["bug"],
+        body: null,
+        fields: [
+          {
+            kind: "markdown",
+            id: "field-0",
+            label: "",
+            description: null,
+            placeholder: null,
+            value: "Thanks for reporting! Please check the open issues first.",
+            render: null,
+            required: false,
+            multiple: false,
+            defaultIndex: null,
+            options: [],
+          },
+          {
+            kind: "input",
+            id: "version",
+            label: "Version",
+            description: "Run `pressure --version`.",
+            placeholder: "2.4.1",
+            value: null,
+            render: null,
+            required: true,
+            multiple: false,
+            defaultIndex: null,
+            options: [],
+          },
+          {
+            kind: "textarea",
+            id: "what",
+            label: "What happened?",
+            description: "Also tell us what you expected.",
+            placeholder: "When I run…",
+            value: null,
+            render: null,
+            required: true,
+            multiple: false,
+            defaultIndex: null,
+            options: [],
+          },
+          {
+            kind: "dropdown",
+            id: "os",
+            label: "Operating system",
+            description: null,
+            placeholder: null,
+            value: null,
+            render: null,
+            required: false,
+            multiple: true,
+            defaultIndex: null,
+            options: [
+              { label: "Windows", required: false },
+              { label: "macOS", required: false },
+              { label: "Linux", required: false },
+            ],
+          },
+          {
+            kind: "textarea",
+            id: "logs",
+            label: "Logs",
+            description: null,
+            placeholder: null,
+            value: null,
+            render: "shell",
+            required: false,
+            multiple: false,
+            defaultIndex: null,
+            options: [],
+          },
+          {
+            kind: "checkboxes",
+            id: "terms",
+            label: "Before you post",
+            description: null,
+            placeholder: null,
+            value: null,
+            render: null,
+            required: false,
+            multiple: false,
+            defaultIndex: null,
+            options: [{ label: "I searched the open issues", required: true }],
+          },
+        ],
+      },
+      {
+        file: "feature.md",
+        name: "Feature request",
+        about: "Suggest an idea for pressure",
+        title: null,
+        labels: ["enhancement"],
+        body: "**What would you like to do?**\n\n**How do you do it today?**\n",
+        fields: [],
+      },
+    ],
+  },
+  "paperkite/inkwell": {
+    blankAllowed: true,
+    contactLinks: [],
+    templates: [
+      {
+        file: "ISSUE_TEMPLATE.md",
+        name: "Issue",
+        about: null,
+        title: null,
+        labels: [],
+        body: "### Steps to reproduce\n\n1. \n\n### What happened\n",
+        fields: [],
+      },
+    ],
+  },
+};
+
+const STOP = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "when",
+  "that",
+  "this",
+  "from",
+  "into",
+  "not",
+  "are",
+  "was",
+  "but",
+  "can",
+  "after",
+  "have",
+  "has",
+  "you",
+  "your",
+]);
+
+function similarTerms(text: string): string[] {
+  const words = text
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}_.-]+/u)
+    .filter((w) => w.length >= 3 && !STOP.has(w));
+  return [...new Set(words)].slice(0, 6);
+}
+
+function trackRepo(fullName: string): Repo {
+  const existing = world.repos.find((r) => r.fullName.toLowerCase() === fullName.trim().toLowerCase());
+  if (existing) return existing;
+  const entry = CATALOGUE.find((c) => c.fullName === fullName.trim());
+  if (!entry) fail(`${fullName} isn't available`, "notFound");
+  const [owner = "", name = ""] = entry.fullName.split("/");
+  const id = Math.max(...world.repos.map((r) => r.id)) + 1;
+  const repo: Repo = {
+    ...structuredClone(world.repos[0]!),
+    id,
+    host: "github.com",
+    owner,
+    name,
+    fullName: entry.fullName,
+    description: entry.description,
+    url: `https://github.com/${entry.fullName}`,
+    isPrivate: false,
+    access: [{ accountId: 1, affiliation: "participant", permission: "read" }],
+    affiliation: "participant",
+    permission: "read",
+    pinned: false,
+    muted: false,
+    excluded: false,
+    manual: false,
+    hue: null,
+    scope: "auto",
+    onlyMine: true,
+    error: null,
+  };
+  world.repos.push(repo);
+  world.labels.set(id, []);
+  void events.domainsChangedEvent.emit({ domains: ["repos"] });
+  return repo;
+}
+
+function addOutsideItem(repo: Repo, x: CatalogueIssue): SeedItem {
+  const id = Math.max(...world.items.map((i) => i.s.id)) + 1;
+  const updatedAt = now() - x.ageDays * 86400000;
+  const s: ItemSummary = {
+    ...structuredClone(world.items[0]!.s),
+    id,
+    kind: "issue",
+    repoId: repo.id,
+    repoFullName: repo.fullName,
+    repoHue: 32,
+    host: repo.host,
+    number: x.number,
+    title: x.title,
+    url: `${repo.url}/issues/${x.number}`,
+    state: x.state,
+    stateReason: x.stateReason,
+    author: actor(x.author),
+    createdAt: updatedAt - 5 * 86400000,
+    updatedAt,
+    closedAt: x.state === "open" ? null : updatedAt,
+    labels: [],
+    assignees: [],
+    milestone: null,
+    issueType: null,
+    commentCount: x.commentCount,
+    reactionCount: 3,
+    lastActor: x.author,
+    lastActivityAt: updatedAt,
+    snippet: "Steps to reproduce are in the first comment.",
+    unread: "none",
+    newComments: 0,
+    snoozedUntil: null,
+    needsReply: false,
+    mentioned: false,
+    following: true,
+    locked: false,
+    pr: null,
+    parent: null,
+    subIssues: null,
+    plan: null,
+  };
+  const seedItem: SeedItem = {
+    s,
+    involves: INV.FOLLOWING,
+    lastActorIsMe: false,
+    seed: id * 7919,
+    host: repo.host,
+  };
+  world.items.push(seedItem);
+  byId.set(id, seedItem);
+  return seedItem;
+}
+
 const handlers: MockCommandHandlers = {
   appInfo: () => ({
     version: "1.0.0",
@@ -1632,7 +1980,10 @@ const handlers: MockCommandHandlers = {
     if (patch.muted != null) r.muted = patch.muted;
     if (patch.excluded != null) r.excluded = patch.excluded;
     if (patch.hue != null) r.hue = patch.hue < 0 ? null : patch.hue;
+    if (patch.scope != null) r.scope = patch.scope;
+    repoStats();
     void events.domainsChangedEvent.emit({ domains: ["repos"] });
+    if (patch.scope != null) emitItems([], "sync");
     return delay(structuredClone(r));
   },
   repoAdd: ({ fullName }) => {
@@ -1763,7 +2114,12 @@ const handlers: MockCommandHandlers = {
   },
   opsList: () => delay([]),
   createIssue: ({ input }) => {
-    const repo = world.repos.find((r) => r.id === input.repoId);
+    const repo =
+      input.repoId != null
+        ? world.repos.find((r) => r.id === input.repoId)
+        : input.repoFullName
+          ? trackRepo(input.repoFullName)
+          : undefined;
     if (!repo) fail("Pick a repository first");
     if (!input.title.trim()) fail("The title can't be empty");
     const id = Math.max(...world.items.map((i) => i.s.id)) + 1;
@@ -1801,6 +2157,7 @@ const handlers: MockCommandHandlers = {
       snoozedUntil: null,
       needsReply: false,
       mentioned: false,
+      following: false,
       locked: false,
       pr: null,
       parent: null,
@@ -1819,6 +2176,112 @@ const handlers: MockCommandHandlers = {
     log("newItem", seedItem, me);
     emitItems([id], "op");
     return delay({ ...s }, 600);
+  },
+  repoSearch: ({ host, text }) => {
+    const q = text.trim().toLowerCase();
+    if (q.length < 2) return delay([]);
+    const h = host ?? "github.com";
+    const ref = /^(?:https?:\/\/)?(?:[\w.-]+\/)?([\w.-]+\/[\w.-]+?)(?:\.git)?(?:[/#?].*)?$/.exec(q)?.[1];
+    const words = q.split(/\s+/).filter(Boolean);
+    const known: RepoHit[] = world.repos
+      .filter(
+        (r) =>
+          r.host === h &&
+          words.every((w) => `${r.fullName} ${r.description ?? ""}`.toLowerCase().includes(w)),
+      )
+      .map((r) => ({
+        host: r.host,
+        fullName: r.fullName,
+        description: r.description,
+        stars: 40 + ((r.id * 37) % 400),
+        isPrivate: r.isPrivate,
+        isArchived: r.isArchived,
+        hasIssues: r.hasIssues,
+        permission: r.permission,
+        repoId: r.id,
+      }));
+    const remote: RepoHit[] = CATALOGUE.filter(
+      (c) =>
+        h === "github.com" &&
+        !known.some((k) => k.fullName === c.fullName) &&
+        (ref
+          ? c.fullName === ref
+          : words.every((w) => `${c.fullName} ${c.description}`.toLowerCase().includes(w))),
+    ).map((c) => ({
+      host: "github.com",
+      fullName: c.fullName,
+      description: c.description,
+      stars: c.stars,
+      isPrivate: false,
+      isArchived: false,
+      hasIssues: true,
+      permission: "read",
+      repoId: world.repos.find((r) => r.fullName === c.fullName)?.id ?? null,
+    }));
+    const exact = [...known, ...remote].sort(
+      (a, b) => Number(b.fullName.toLowerCase() === ref) - Number(a.fullName.toLowerCase() === ref),
+    );
+    return delay(exact.slice(0, 12), 260);
+  },
+  issueTemplates: ({ fullName }) => delay(structuredClone(TEMPLATES[fullName] ?? NO_TEMPLATES), 180),
+  issuesSimilar: ({ fullName, text }) => {
+    const terms = similarTerms(text);
+    if (!terms.length) return delay([]);
+    const local = world.items
+      .filter((i) => i.s.repoFullName === fullName && i.s.kind === "issue")
+      .map((i) => ({
+        number: i.s.number,
+        title: i.s.title,
+        url: i.s.url,
+        state: i.s.state,
+        stateReason: i.s.stateReason,
+        commentCount: i.s.commentCount,
+        updatedAt: i.s.updatedAt,
+        itemId: visible(i) ? i.s.id : null,
+      }));
+    const remote = (CATALOGUE.find((c) => c.fullName === fullName)?.issues ?? []).map((x) => ({
+      ...x,
+      url: `https://github.com/${fullName}/issues/${x.number}`,
+      updatedAt: now() - x.ageDays * 86400000,
+      itemId: world.items.find((i) => i.s.repoFullName === fullName && i.s.number === x.number)?.s.id ?? null,
+    }));
+    const scored = [...local, ...remote]
+      .map((x) => ({ x, hits: terms.filter((t) => x.title.toLowerCase().includes(t)).length }))
+      .filter((r) => r.hits > 0)
+      .sort((a, b) => b.hits - a.hits || b.x.updatedAt - a.x.updatedAt)
+      .slice(0, 6)
+      .map((r) => r.x);
+    return delay(scored, 320);
+  },
+  itemFollowLink: ({ link }) => {
+    const m = /(?:github\.com\/)?([\w.-]+\/[\w.-]+)(?:\/(?:issues|pull)\/|#)(\d+)/.exec(link.trim()) ?? null;
+    if (!m)
+      fail("Paste a link to an issue or pull request, like github.com/owner/name/issues/12", "validation");
+    const [, fullName = "", num = "0"] = m;
+    const number = Number(num);
+    let it = world.items.find(
+      (i) => i.s.repoFullName.toLowerCase() === fullName.toLowerCase() && i.s.number === number,
+    );
+    if (!it) {
+      const remote = CATALOGUE.find((c) => c.fullName === fullName)?.issues.find((x) => x.number === number);
+      if (!remote) fail(`${fullName}#${number} was not found`, "notFound");
+      const repo = trackRepo(fullName);
+      it = addOutsideItem(repo, remote);
+    }
+    it.involves |= INV.FOLLOWING;
+    it.s.following = true;
+    repoStats();
+    emitItems([it.s.id], "op");
+    return delay(structuredClone(it.s), 420);
+  },
+  itemFollow: ({ id, on }) => {
+    const it = byId.get(id);
+    if (!it) fail("That item is no longer in the cache", "notFound");
+    it.s.following = on;
+    it.involves = on ? it.involves | INV.FOLLOWING : it.involves & ~INV.FOLLOWING;
+    repoStats();
+    emitItems([id], "op");
+    return delay(visible(it) ? structuredClone(it.s) : null);
   },
   labelsList: ({ repoId }) => delay(structuredClone(world.labels.get(repoId) ?? [])),
   labelSave: ({ repoId, current, input }) => {
@@ -2114,7 +2577,13 @@ const handlers: MockCommandHandlers = {
   },
   settingsGet: () => delay(structuredClone(settings)),
   settingsSet: ({ settings: next }) => {
+    const rescoped = next.outsideOnlyMine != null && next.outsideOnlyMine !== settings.outsideOnlyMine;
     Object.assign(settings, next);
+    if (rescoped) {
+      repoStats();
+      emitItems([], "sync");
+      void events.domainsChangedEvent.emit({ domains: ["repos"] });
+    }
     void events.domainsChangedEvent.emit({ domains: ["settings"] });
     return delay(structuredClone(settings));
   },

@@ -292,6 +292,7 @@ pub struct ItemSummary {
     pub snoozed_until: Option<Millis>,
     pub needs_reply: bool,
     pub mentioned: bool,
+    pub following: bool,
     pub locked: bool,
     pub pr: Option<PrSummary>,
     pub parent: Option<ItemRef>,
@@ -550,7 +551,9 @@ pub struct ItemDetail {
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct NewIssueInput {
-    pub repo_id: RepoId,
+    pub repo_id: Option<RepoId>,
+    pub host: Option<String>,
+    pub repo_full_name: Option<String>,
     pub title: String,
     pub body: String,
     pub labels: Vec<String>,

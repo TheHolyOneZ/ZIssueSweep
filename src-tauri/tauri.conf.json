@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "ZIssueSweep",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "identifier": "dev.theholyonez.zissuesweep",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -18,7 +18,7 @@
         "width": 1440,
         "height": 900,
         "minWidth": 880,
-        "minHeight": 600,
+        "minHeight": 520,
         "center": true,
         "decorations": false,
         "transparent": false,
