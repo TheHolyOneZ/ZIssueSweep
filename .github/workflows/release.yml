@@ -18,8 +18,31 @@ env:
   ZIS_GITHUB_CLIENT_ID: ${{ vars.ZIS_GITHUB_CLIENT_ID }}
 
 jobs:
+  check:
+    name: Does this release need a build
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.look.outputs.build }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=0
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            files=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' || echo 0)
+          fi
+          if [ "${files:-0}" -gt 0 ]; then
+            echo "$GITHUB_REF_NAME already has $files files, so they stay as they are."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
     name: Windows (NSIS and MSI)
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,6 +84,8 @@ jobs:
 
   macos:
     name: macOS, Apple silicon and Intel (dmg)
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
@@ -100,6 +125,8 @@ jobs:
 
   linux:
     name: Linux (deb, rpm and AppImage)
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
