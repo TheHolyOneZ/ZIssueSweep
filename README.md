@@ -264,7 +264,7 @@ Build installers for your platform:
 pnpm tauri build
 ```
 
-Pushing a `v*` tag runs the release workflow. It builds the Windows `.exe` and `.msi`, one macOS `.dmg` for Apple silicon and Intel, and the Linux `.deb`, `.rpm` and `.AppImage`, then attaches them with a `SHA256SUMS.txt` to a draft release.
+Pushing a `v*` tag runs the release workflow. It builds the Windows `.exe` and `.msi`, one macOS `.dmg` for Apple silicon and Intel, and the Linux `.deb`, `.rpm` and `.AppImage`, then attaches them with a `SHA256SUMS.txt` to a draft release. You can also start it by hand. Publishing that draft creates the tag, and a release that already has its files is not built again.
 
 ## License
 
