@@ -5,14 +5,16 @@ import { usePrFiles } from "@/data/hooks";
 import { Icon } from "@/icons/Icon";
 import { agoLong } from "@/lib/time";
 import { Button } from "@/ui/Button";
-import { Segmented, TextArea } from "@/ui/Controls";
+import { Segmented } from "@/ui/Controls";
 import { cn } from "@/ui/cx";
 import { Empty, Skeleton } from "@/ui/Empty";
 import { Popover } from "@/ui/Popover";
 import { sparkAt } from "@/ui/Spark";
 import { Ticks } from "@/ui/Ticks";
+import { pendingTokens } from "./attach";
 import { useHighlighted } from "./highlight";
-import { openExternal } from "./ops";
+import { finishOnGitHub, openExternal } from "./ops";
+import { AttachArea } from "./useAttach";
 
 const METHOD_LABEL: Record<MergeMethod, string> = {
   squash: "Squash and merge",
@@ -220,10 +222,17 @@ export function ReviewButton({ detail }: { detail: ItemDetail }) {
       {(close) => (
         <div className="flex flex-col gap-3 p-3.5">
           <div className="text-sm font-[650] text-text-1">Submit a review</div>
-          <TextArea
+          <AttachArea
             rows={4}
             value={body}
-            onChange={(e) => setBody(e.target.value)}
+            onChange={setBody}
+            target={{
+              host: detail.summary.host,
+              fullName: detail.summary.repoFullName,
+              write: detail.summary.can.write,
+            }}
+            onBrowser={() => void finishOnGitHub(`${detail.summary.url}/files`, body)}
+            copies={!!body.trim()}
             placeholder={event === "approve" ? "Optional note" : "What should change?"}
           />
           <div role="radiogroup" aria-label="Review outcome" className="flex flex-col gap-1">
@@ -268,7 +277,7 @@ export function ReviewButton({ detail }: { detail: ItemDetail }) {
           <Button
             tone="signal"
             loading={busy}
-            disabled={event !== "approve" && !body.trim()}
+            disabled={(event !== "approve" && !body.trim()) || pendingTokens(body).length > 0}
             onClick={async (e) => {
               const el = e.currentTarget;
               setBusy(true);

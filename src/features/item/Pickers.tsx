@@ -11,7 +11,7 @@ import {
 } from "@floating-ui/react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { currentCtx } from "@/actions/run";
+import { ctxFor, currentCtx } from "@/actions/run";
 import { type Overlay, useUi } from "@/app/stores";
 import type { Label } from "@/bindings";
 import { act } from "@/data/act";
@@ -95,6 +95,7 @@ function LabelsPicker({ ctx, done }: { ctx: Ctx; done: () => void }) {
     [],
   );
   const exact = labels.some((l) => l.name.toLowerCase() === query.trim().toLowerCase());
+  const canCreate = ctx.items.every((i) => i.can.write);
   const items: ComboItem[] = [
     ...labels.map((l) => ({
       id: `l:${l.name}`,
@@ -103,14 +104,14 @@ function LabelsPicker({ ctx, done }: { ctx: Ctx; done: () => void }) {
       checked: has(l.name),
       lead: <span className="size-3 shrink-0 rounded-[3px]" style={{ background: `#${l.color}` }} />,
     })),
-    ...(query.trim() && !exact
+    ...(query.trim() && !exact && canCreate
       ? [{ id: "create", label: `Create “${query.trim()}”`, icon: "plus" as const, tone: "signal" as const }]
       : []),
   ];
   return (
     <Combo
       multi
-      placeholder="Filter or create labels"
+      placeholder={canCreate ? "Filter or create labels" : "Filter labels"}
       query={query}
       onQuery={setQuery}
       items={items}
@@ -287,9 +288,10 @@ function MilestonePicker({ ctx, done }: { ctx: Ctx; done: () => void }) {
   const current = ctx.items[0]?.milestone?.id;
   const open = (milestones ?? []).filter((m) => m.state === "open");
   const exact = open.some((m) => m.title.toLowerCase() === query.trim().toLowerCase());
+  const canCreate = ctx.items.every((i) => i.can.write);
   return (
     <Combo
-      placeholder="Pick or create a milestone"
+      placeholder={canCreate ? "Pick or create a milestone" : "Pick a milestone"}
       query={query}
       onQuery={setQuery}
       empty={isPending ? "Loading milestones" : "No open milestones"}
@@ -302,7 +304,7 @@ function MilestonePicker({ ctx, done }: { ctx: Ctx; done: () => void }) {
           icon: "milestone" as const,
           checked: m.id === current,
         })),
-        ...(query.trim() && !exact
+        ...(query.trim() && !exact && canCreate
           ? [
               {
                 id: "create",
@@ -414,7 +416,9 @@ function ClosePicker({ ctx, done }: { ctx: Ctx; done: () => void }) {
 
 function Anchored({ kind }: { kind: NonNullable<Overlay> }) {
   const close = useUi((s) => s.close);
-  const ctx = useMemo(currentCtx, []);
+  const all = useMemo(currentCtx, []);
+  const ctx = useMemo(() => ctxFor(ACTION[kind] ?? "", all), [kind, all]);
+  const skipped = all.targets.length - ctx.targets.length;
   const arg = useUi((s) => s.overlayArg);
   const anchor = useMemo(
     () => (arg instanceof Element && arg.isConnected ? arg : findAnchor(ACTION[kind] ?? "")),
@@ -500,6 +504,11 @@ function Anchored({ kind }: { kind: NonNullable<Overlay> }) {
               <span className="num text-signal-text">{ctx.targets.length} items</span>
             )}
           </div>
+          {skipped > 0 && (
+            <p className="px-3 pb-1.5 text-xs text-text-3">
+              Skips {skipped === 1 ? "1 item" : `${skipped} items`} where you don't have the access.
+            </p>
+          )}
           {kind === "labels" && <LabelsPicker ctx={ctx} done={close} />}
           {kind === "assignees" && <AssigneesPicker ctx={ctx} done={close} />}
           {kind === "milestone" && <MilestonePicker ctx={ctx} done={close} />}

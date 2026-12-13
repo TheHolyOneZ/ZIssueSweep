@@ -60,14 +60,29 @@ export const useLayout = create<LayoutState>()(
 
 interface DraftState {
   drafts: Record<string, string>;
+  returned: Record<string, { body: string }>;
+  giveBack: (key: string, body: string) => void;
   set: (key: string, body: string) => void;
   clear: (key: string) => void;
 }
+
+export function joinDraft(body: string, current: string): string {
+  if (!current.trim()) return body;
+  return current.includes(body.trim()) ? current : `${body.trimEnd()}\n\n${current}`;
+}
+
+export const draftKey = (itemId: number) => `item:${itemId}`;
 
 export const useDrafts = create<DraftState>()(
   persist(
     (set) => ({
       drafts: {},
+      returned: {},
+      giveBack: (key, body) =>
+        set((s) => ({
+          drafts: { ...s.drafts, [key]: joinDraft(body, s.drafts[key] ?? "") },
+          returned: { ...s.returned, [key]: { body } },
+        })),
       set: (key, body) =>
         set((s) => {
           const drafts = { ...s.drafts };
@@ -82,7 +97,7 @@ export const useDrafts = create<DraftState>()(
           return { drafts };
         }),
     }),
-    { name: "zis-drafts" },
+    { name: "zis-drafts", partialize: (s) => ({ drafts: s.drafts }) },
   ),
 );
 
@@ -99,6 +114,7 @@ export type Overlay =
   | "milestone"
   | "issueType"
   | "plan"
+  | "signIn"
   | "autoPlan"
   | "react"
   | "confirm";
@@ -107,6 +123,7 @@ interface UiState {
   overlay: Overlay;
   overlayArg: unknown;
   composerFocus: number;
+  composerAskedAt: number;
   replyTarget: { commentId: string | null; author: string | null; quote: string } | null;
   open: (o: Overlay, arg?: unknown) => void;
   close: () => void;
@@ -117,10 +134,12 @@ export const useUi = create<UiState>((set) => ({
   overlay: null,
   overlayArg: null,
   composerFocus: 0,
+  composerAskedAt: 0,
   replyTarget: null,
   open: (overlay, overlayArg = null) => set({ overlay, overlayArg }),
   close: () => set({ overlay: null, overlayArg: null }),
-  focusComposer: (replyTarget = null) => set((s) => ({ composerFocus: s.composerFocus + 1, replyTarget })),
+  focusComposer: (replyTarget = null) =>
+    set((s) => ({ composerFocus: s.composerFocus + 1, composerAskedAt: Date.now(), replyTarget })),
 }));
 
 export type HintId = "sweep" | "tour";

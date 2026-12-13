@@ -486,17 +486,27 @@ function TokenMethod({
   );
 }
 
-export function AddAccount({ onDone, compact }: { onDone?: (a: Account) => void; compact?: boolean }) {
+const METHOD: Record<Account["kind"], Method> = { oauth: "browser", gh: "gh", pat: "token" };
+
+export function AddAccount({
+  onDone,
+  compact,
+  renew,
+}: {
+  onDone?: (a: Account) => void;
+  compact?: boolean;
+  renew?: Account;
+}) {
   const { data: info } = useAppInfo();
   const qc = useQueryClient();
-  const [host, setHost] = useState("github.com");
-  const [ghe, setGhe] = useState(false);
+  const [host, setHost] = useState(renew?.host ?? "github.com");
+  const [ghe, setGhe] = useState(host !== "github.com");
   const h = ghe ? host.trim() || "github.com" : "github.com";
   const { data: client } = useQuery({
     queryKey: qk.oauthClient(h),
     queryFn: () => commands.oauthClient(h),
   });
-  const [method, setMethod] = useState<Method | null>(null);
+  const [method, setMethod] = useState<Method | null>(renew ? METHOD[renew.kind] : null);
   useEffect(() => {
     if (method || !info || !client) return;
     setMethod(client.clientId ? "browser" : info.ghAvailable ? "gh" : "token");
@@ -537,15 +547,19 @@ export function AddAccount({ onDone, compact }: { onDone?: (a: Account) => void;
             { value: "token", label: "Token", icon: "key" },
           ]}
         />
-        <button
-          type="button"
-          onClick={() => setGhe((g) => !g)}
-          className="text-xs text-text-3 underline-offset-2 hover:text-text-1 hover:underline"
-        >
-          {ghe ? "Use github.com" : "GitHub Enterprise?"}
-        </button>
+        {renew ? (
+          <span className="text-xs text-text-3">{h}</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setGhe((g) => !g)}
+            className="text-xs text-text-3 underline-offset-2 hover:text-text-1 hover:underline"
+          >
+            {ghe ? "Use github.com" : "GitHub Enterprise?"}
+          </button>
+        )}
       </div>
-      {ghe && (
+      {ghe && !renew && (
         <Field label="Enterprise host" hint="Like github.example.com or example.ghe.com">
           <TextInput
             value={host === "github.com" ? "" : host}

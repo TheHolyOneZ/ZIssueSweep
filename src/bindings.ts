@@ -39,6 +39,7 @@ export const commands = {
 	undo: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<UndoOutcome>("undo", { token }, options),
 	opsList: (options?: InvokeOptions) => __TAURI_INVOKE<OpStatus[]>("ops_list", undefined, options),
 	createIssue: (input: NewIssueInput, options?: InvokeOptions) => __TAURI_INVOKE<ItemSummary>("create_issue", { input }, options),
+	assetUpload: (host: string | null, fullName: string, asAccount: number | null, name: string, data: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("asset_upload", { host, fullName, asAccount, name, data }, options),
 	repoSearch: (host: string | null, text: string, options?: InvokeOptions) => __TAURI_INVOKE<RepoHit[]>("repo_search", { host, text }, options),
 	issueTemplates: (host: string | null, fullName: string, options?: InvokeOptions) => __TAURI_INVOKE<IssueTemplates>("issue_templates", { host, fullName }, options),
 	issuesSimilar: (host: string | null, fullName: string, text: string, options?: InvokeOptions) => __TAURI_INVOKE<SimilarIssue[]>("issues_similar", { host, fullName, text }, options),
@@ -115,6 +116,7 @@ export type Account = {
 	enabled: boolean,
 	storage: TokenStorage,
 	lastError: string | null,
+	signedOut: boolean,
 	rate: RateBudget | null,
 	position: number,
 };
@@ -390,6 +392,13 @@ export type IssueTypeRef = {
 	description?: string | null,
 };
 
+export type ItemAccess = {
+	comment: boolean,
+	triage: boolean,
+	write: boolean,
+	close: boolean,
+};
+
 export type ItemDetail = {
 	summary: ItemSummary,
 	nodeId: string,
@@ -461,6 +470,7 @@ export type ItemSummary = {
 	mentioned: boolean,
 	following: boolean,
 	locked: boolean,
+	can: ItemAccess,
 	pr: PrSummary | null,
 	parent: ItemRef | null,
 	subIssues: SubIssueProgress | null,
@@ -574,6 +584,7 @@ export type OpStatus = {
 	state: OpState,
 	itemIds: number[],
 	error: string | null,
+	lostText: string | null,
 	undoUntil: number,
 	createdAt: number,
 };
@@ -1044,6 +1055,7 @@ export type MockCommandHandlers = {
     undo: (args: { token: string }) => UndoOutcome | Promise<UndoOutcome>,
     opsList: () => OpStatus[] | Promise<OpStatus[]>,
     createIssue: (args: { input: NewIssueInput }) => ItemSummary | Promise<ItemSummary>,
+    assetUpload: (args: { host: string | null; fullName: string; asAccount: number | null; name: string; data: string }) => string | Promise<string>,
     repoSearch: (args: { host: string | null; text: string }) => RepoHit[] | Promise<RepoHit[]>,
     issueTemplates: (args: { host: string | null; fullName: string }) => IssueTemplates | Promise<IssueTemplates>,
     issuesSimilar: (args: { host: string | null; fullName: string; text: string }) => SimilarIssue[] | Promise<SimilarIssue[]>,
@@ -1147,6 +1159,7 @@ export function mockCommands(handlers: Partial<MockCommandHandlers> = {}): void 
             case "undo": return mockCommandHandler(mockHandlers.undo, "undo", args);
             case "ops_list": return mockCommandHandler(mockHandlers.opsList, "ops_list", args);
             case "create_issue": return mockCommandHandler(mockHandlers.createIssue, "create_issue", args);
+            case "asset_upload": return mockCommandHandler(mockHandlers.assetUpload, "asset_upload", args);
             case "repo_search": return mockCommandHandler(mockHandlers.repoSearch, "repo_search", args);
             case "issue_templates": return mockCommandHandler(mockHandlers.issueTemplates, "issue_templates", args);
             case "issues_similar": return mockCommandHandler(mockHandlers.issuesSimilar, "issues_similar", args);

@@ -1,5 +1,5 @@
 import type { Route } from "@/app/nav";
-import type { ItemSummary } from "@/bindings";
+import type { ItemAccess, ItemSummary } from "@/bindings";
 import type { IconName } from "@/icons/Icon";
 
 export type ActionScope = "global" | "list" | "items" | "session" | "board";
@@ -19,6 +19,8 @@ export interface ActionDef {
   keys?: string[];
   scope: ActionScope;
   when?: (c: Ctx) => boolean;
+  needs?: keyof ItemAccess;
+  denied?: string;
   run: (c: Ctx) => unknown;
   hidden?: boolean;
   allowInInput?: boolean;

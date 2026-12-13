@@ -782,3 +782,73 @@ fn scope_rules_follow_access() {
     assert!(!wants_only_mine(All, false, false, true));
     assert!(wants_only_mine(Mine, true, false, false));
 }
+
+#[tokio::test]
+async fn items_know_what_you_may_change() {
+    let (_d, store, account, own) = setup().await;
+    let lumen = with_outside(&store, account).await;
+    let now = now_ms();
+    store.apply_items(account, 0, own, vec![item(1, now)], ApplyMode::Incremental).await.unwrap();
+    let mut locked = by(item(4, now), "me");
+    locked.locked = true;
+    store
+        .apply_items(
+            account,
+            0,
+            lumen,
+            vec![by(item(2, now), "me"), answered(item(3, now), "me"), locked],
+            ApplyMode::Targeted,
+        )
+        .await
+        .unwrap();
+    let can = |repo: &'static str, n: i64| {
+        let store = store.clone();
+        async move {
+            let q = format!("repo:{repo} is:all");
+            let page = store.list(QueryCtx::new(Scope::All, Lens::All, q), 0, 10).await.unwrap();
+            page.items.into_iter().find(|i| i.number == n).unwrap().can
+        }
+    };
+    let mine = can("acme/zbot", 1).await;
+    assert!(mine.triage && mine.write && mine.close && mine.comment);
+    let reported = can("upstream/lumen", 2).await;
+    assert!(!reported.triage && !reported.write, "labels belong to the maintainers");
+    assert!(reported.close && reported.comment, "you can close what you opened");
+    let joined = can("upstream/lumen", 3).await;
+    assert!(!joined.close && joined.comment);
+    assert!(!can("upstream/lumen", 4).await.comment, "a locked thread takes no comments from outside");
+}
+
+#[test]
+fn archived_repositories_take_no_changes() {
+    use zis_model::{ItemAccess, Permission};
+    let archived = ItemAccess::new(Some(Permission::Admin), true, false, true);
+    assert_eq!(archived, ItemAccess { comment: false, triage: false, write: false, close: false });
+    let unknown = ItemAccess::new(None, false, false, false);
+    assert!(unknown.triage && unknown.write && unknown.close, "GitHub decides when access isn't known");
+    let locked = ItemAccess::new(Some(Permission::Write), false, true, false);
+    assert!(locked.comment, "maintainers can still comment on a locked thread");
+}
+
+#[tokio::test]
+async fn a_comment_in_its_undo_window_survives_a_restart() {
+    let (dir, store, account, repo) = setup().await;
+    store.apply_items(account, 0, repo, vec![item(9, now_ms())], ApplyMode::Incremental).await.unwrap();
+    let id = store.list(QueryCtx::new(Scope::All, Lens::Open, ""), 0, 1).await.unwrap().items[0].id;
+    store
+        .submit(Submit {
+            action: Action::Comment { item_id: id, body: "On it".into(), reply_to: None },
+            account: Some(account),
+            undo_ms: 300,
+        })
+        .await
+        .unwrap();
+    assert!(store.due_ops(10).await.unwrap().is_empty());
+    drop(store);
+    let store = Store::open(dir.path().join("zis.db")).unwrap();
+    store.resend_ops_after_restart().await.unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+    let due = store.due_ops(10).await.unwrap();
+    assert_eq!(due.len(), 1);
+    assert!(matches!(&due[0].action, Action::Comment { body, .. } if body == "On it"));
+}

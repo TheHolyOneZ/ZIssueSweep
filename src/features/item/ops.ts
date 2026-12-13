@@ -153,6 +153,11 @@ export async function copyText(text: string, what = "Link copied") {
   }
 }
 
+export async function finishOnGitHub(url: string, text: string) {
+  if (text.trim()) await copyText(text, "Your text is copied");
+  await openExternal(url);
+}
+
 export function summaries(ids: number[]): ItemSummary[] {
   return ids.map(findSummary).filter(Boolean) as ItemSummary[];
 }

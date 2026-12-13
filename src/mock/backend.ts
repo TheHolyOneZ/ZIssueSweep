@@ -33,7 +33,20 @@ import {
 import { addDays, dayAt, isDay, today as todayDay, weekday } from "@/lib/day";
 import { renderMarkdown } from "@/lib/markdown";
 import { lex, tokenize } from "@/lib/query";
-import { actor, avatar, buildWorld, fixture, GHE, INV, ME, ME_GHE, PEOPLE, rng, type SeedItem } from "./seed";
+import {
+  accessOf,
+  actor,
+  avatar,
+  buildWorld,
+  fixture,
+  GHE,
+  INV,
+  ME,
+  ME_GHE,
+  PEOPLE,
+  rng,
+  type SeedItem,
+} from "./seed";
 
 const now = () => Date.now();
 const world = buildWorld();
@@ -44,9 +57,16 @@ if (
 )
   world.accounts = [];
 
+if (new URLSearchParams(location.search).has("signedout"))
+  for (const a of world.accounts) {
+    a.signedOut = true;
+    a.lastError = "GitHub rejected the token. Sign in again to keep sweeping.";
+  }
+
 function ensureAccount() {
   sessionStorage.removeItem("zis-mock-fresh");
   if (!world.accounts.length) world.accounts.push(structuredClone(defaultAccounts[0]!));
+  Object.assign(world.accounts[0]!, { signedOut: false, lastError: null });
   void events.domainsChangedEvent.emit({ domains: ["accounts"] });
   return structuredClone(world.accounts[0]!);
 }
@@ -58,6 +78,7 @@ const undoJournal = new Map<
 >();
 const activityLog: ActivityEntry[] = [];
 let tokenSeq = 0;
+let uploadSeq = 0;
 let seq = 1;
 
 const settings: Required<Settings> = {
@@ -1873,6 +1894,7 @@ function addOutsideItem(repo: Repo, x: CatalogueIssue): SeedItem {
     mentioned: false,
     following: true,
     locked: false,
+    can: accessOf(repo.permission, false),
     pr: null,
     parent: null,
     subIssues: null,
@@ -1911,7 +1933,11 @@ const handlers: MockCommandHandlers = {
   accountAddToken: ({ host }) => {
     if (!world.accounts.length) return delay(ensureAccount(), 900);
     const exists = world.accounts.find((a) => a.host === host);
-    if (exists) return delay(exists, 900);
+    if (exists) {
+      Object.assign(exists, { signedOut: false, lastError: null });
+      void events.domainsChangedEvent.emit({ domains: ["accounts"] });
+      return delay(structuredClone(exists), 900);
+    }
     const a = {
       ...structuredClone(world.accounts[0]!),
       id: world.accounts.length + 1,
@@ -2065,6 +2091,25 @@ const handlers: MockCommandHandlers = {
     const snap = snapshot(action.type === "markQueryRead" ? ids : actionIds(action));
     const affected = apply(action);
     repoStats();
+    if (action.type === "comment" && action.body.startsWith("Refused:")) {
+      const { itemId, body } = action;
+      setTimeout(() => {
+        const d = details.get(itemId);
+        if (d) d.comments = d.comments.filter((c) => c.body !== body);
+        void events.opEvent.emit({
+          op: {
+            opId: `op-${itemId}`,
+            kind: "comment",
+            state: "failed",
+            itemIds: [itemId],
+            error: "Commenting is limited to collaborators.",
+            lostText: body,
+            undoUntil: now(),
+            createdAt: now(),
+          },
+        });
+      }, 500);
+    }
     await delay(null, 90);
     emitItems(
       affected,
@@ -2164,6 +2209,7 @@ const handlers: MockCommandHandlers = {
       mentioned: false,
       following: false,
       locked: false,
+      can: accessOf(repo.permission, true),
       pr: null,
       parent: null,
       subIssues: null,
@@ -2181,6 +2227,17 @@ const handlers: MockCommandHandlers = {
     log("newItem", seedItem, me);
     emitItems([id], "op");
     return delay({ ...s }, 600);
+  },
+  assetUpload: ({ fullName, name }) => {
+    const repo = world.repos.find((r) => r.fullName === fullName);
+    if (!["write", "maintain", "admin"].includes(repo?.permission ?? "read"))
+      fail(`GitHub only takes images from apps where you have write access to ${fullName}.`);
+    if (name.startsWith("broken")) fail("GitHub returned 500: try again");
+    uploadSeq += 1;
+    return delay(
+      `https://github.com/user-attachments/assets/00000000-0000-4000-8000-${String(uploadSeq).padStart(12, "0")}`,
+      350,
+    );
   },
   repoSearch: ({ host, text }) => {
     const q = text.trim().toLowerCase();

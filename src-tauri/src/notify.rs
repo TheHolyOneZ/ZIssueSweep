@@ -1,10 +1,8 @@
-use std::{
-    path::PathBuf,
-    sync::{
-        OnceLock,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
+#[cfg(not(windows))]
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use notify_rust::{Notification, NotificationResponse};
 use tauri::{AppHandle, Manager, Runtime};
@@ -19,6 +17,12 @@ use crate::{
 const MAX_WAITING: usize = 6;
 static WAITING: AtomicUsize = AtomicUsize::new(0);
 
+pub fn focused<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.get_webview_window("main")
+        .map(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false))
+        .unwrap_or(false)
+}
+
 pub fn deliver<R: Runtime>(
     app: &AppHandle<R>,
     title: String,
@@ -26,11 +30,7 @@ pub fn deliver<R: Runtime>(
     item_id: Option<ItemId>,
     section: Option<String>,
 ) {
-    let focused = app
-        .get_webview_window("main")
-        .map(|w| w.is_focused().unwrap_or(false) && w.is_visible().unwrap_or(false))
-        .unwrap_or(false);
-    if focused {
+    if focused(app) {
         let _ = NoticeEvent { title, body, item_id, section }.emit(app);
     } else {
         show(app, title, body, item_id, section);
@@ -45,7 +45,9 @@ pub fn show<R: Runtime>(
     section: Option<String>,
 ) {
     let app = app.clone();
+    #[cfg(not(target_os = "linux"))]
     let identifier = app.config().identifier.clone();
+    #[cfg(target_os = "linux")]
     let icon = icon_path(&app);
     let spawned =
         std::thread::Builder::new().name("zis-notify".into()).stack_size(256 * 1024).spawn(move || {
@@ -60,17 +62,11 @@ pub fn show<R: Runtime>(
                 n.action("default", "Open");
             }
             #[cfg(windows)]
-            {
-                if !tauri::is_dev() {
-                    n.app_id(&identifier);
-                }
-                if let Some(path) = &icon {
-                    n.image_path(&path.to_string_lossy());
-                }
+            if !tauri::is_dev() {
+                n.app_id(&identifier);
             }
             #[cfg(target_os = "macos")]
             mac_identity(&identifier);
-            let _ = (&identifier, &icon);
 
             if WAITING.fetch_add(1, Ordering::SeqCst) >= MAX_WAITING {
                 WAITING.fetch_sub(1, Ordering::SeqCst);
@@ -122,6 +118,7 @@ fn mac_identity(identifier: &str) {
     });
 }
 
+#[cfg(target_os = "linux")]
 fn icon_path<R: Runtime>(app: &AppHandle<R>) -> Option<PathBuf> {
     static PATH: OnceLock<Option<PathBuf>> = OnceLock::new();
     PATH.get_or_init(|| {

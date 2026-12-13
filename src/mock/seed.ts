@@ -447,6 +447,16 @@ export const INV = {
   FOLLOWING: 512,
 };
 
+export function accessOf(permission: Repo["permission"], author: boolean): ItemSummary["can"] {
+  const triage = permission !== "read";
+  return {
+    comment: true,
+    triage,
+    write: triage && permission !== "triage",
+    close: triage || author,
+  };
+}
+
 export function buildWorld(now = Date.now()): World {
   if (fixture) return fixtureWorld(fixture);
   const r = rng(20261201);
@@ -464,6 +474,7 @@ export function buildWorld(now = Date.now()): World {
       enabled: true,
       storage: "keychain",
       lastError: null,
+      signedOut: false,
       rate: { remaining: 4612, limit: 5000, resetAt: now + 38 * 60_000 },
       position: 0,
     },
@@ -479,6 +490,7 @@ export function buildWorld(now = Date.now()): World {
       enabled: true,
       storage: "keychain",
       lastError: null,
+      signedOut: false,
       rate: { remaining: 4980, limit: 5000, resetAt: now + 51 * 60_000 },
       position: 1,
     },
@@ -648,6 +660,7 @@ export function buildWorld(now = Date.now()): World {
         mentioned,
         following: false,
         locked: false,
+        can: accessOf(seed.perm, authorMe),
         pr:
           kind === "pr"
             ? {

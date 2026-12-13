@@ -48,6 +48,7 @@ pub fn specta_builder() -> Builder<Wry> {
             commands::undo,
             commands::ops_list,
             commands::create_issue,
+            commands::asset_upload,
             commands::repo_search,
             commands::issue_templates,
             commands::issues_similar,
@@ -157,8 +158,23 @@ fn forward_events(app: AppHandle, engine: std::sync::Arc<Engine>) {
                     }
                     .emit(&handle);
                 }
-                EngineEvent::AuthInvalid { account_id, login } => {
-                    let _ = AuthInvalidEvent { account_id, login }.emit(&handle);
+                EngineEvent::AuthInvalid { account_id, login, first } => {
+                    let app = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if app.state::<AppState>().renew_from_gh(account_id).await || !first {
+                            return;
+                        }
+                        if !notify::focused(&app) {
+                            notify::show(
+                                &app,
+                                format!("GitHub signed {login} out"),
+                                "Sign in again to keep sweeping this account.".into(),
+                                None,
+                                Some("accounts".into()),
+                            );
+                        }
+                        let _ = AuthInvalidEvent { account_id, login }.emit(&app);
+                    });
                 }
                 EngineEvent::Notify { title, body, item_id, section } => {
                     notify::deliver(&handle, title, body, item_id, section);

@@ -103,13 +103,24 @@ function Fact({
   action,
   children,
   empty,
+  fixed,
 }: {
   icon: "label" | "assign" | "milestone" | "shapes" | "calendar" | "note";
   label: string;
   action: string;
   children?: React.ReactNode;
   empty: string;
+  fixed?: boolean;
 }) {
+  if (fixed)
+    return children ? (
+      <Tooltip label={`${label}, set by the maintainers`}>
+        <span className="chrome flex min-h-7 min-w-0 items-center gap-2 px-1.5 py-0.5">
+          <Icon name={icon} size={14} className="shrink-0 text-text-3" />
+          {children}
+        </span>
+      </Tooltip>
+    ) : null;
   return (
     <button
       type="button"
@@ -141,7 +152,7 @@ function MoreMenu({ item }: { item: ItemSummary }) {
     ...(item.snoozedUntil
       ? [{ id: "item.unsnooze", label: "Wake up now", icon: "bell" as const, keys: undefined }]
       : []),
-    ...(item.state === "closed"
+    ...(item.state === "closed" && item.can.close
       ? [{ id: "item.reopen", label: "Reopen", icon: "undo" as const, keys: primaryKey("item.reopen") }]
       : []),
   ];
@@ -250,7 +261,7 @@ function Header({ item, detail }: { item: ItemSummary; detail: ItemDetail | unde
         )}
       </div>
       <div className="relative mt-3 flex flex-wrap items-start gap-x-1 gap-y-1">
-        <Fact icon="label" label="Labels" action="item.label" empty="Add labels">
+        <Fact icon="label" label="Labels" action="item.label" empty="Add labels" fixed={!item.can.triage}>
           {item.labels.length ? (
             <span className="flex flex-wrap gap-1">
               {item.labels.map((l) => (
@@ -259,7 +270,7 @@ function Header({ item, detail }: { item: ItemSummary; detail: ItemDetail | unde
             </span>
           ) : undefined}
         </Fact>
-        <Fact icon="assign" label="Assignees" action="item.assign" empty="Assign">
+        <Fact icon="assign" label="Assignees" action="item.assign" empty="Assign" fixed={!item.can.triage}>
           {item.assignees.length ? (
             <span className="flex items-center gap-1.5 text-xs text-text-2">
               <AvatarStack actors={item.assignees} size={18} max={4} />
@@ -267,7 +278,13 @@ function Header({ item, detail }: { item: ItemSummary; detail: ItemDetail | unde
             </span>
           ) : undefined}
         </Fact>
-        <Fact icon="milestone" label="Milestone" action="item.milestone" empty="Milestone">
+        <Fact
+          icon="milestone"
+          label="Milestone"
+          action="item.milestone"
+          empty="Milestone"
+          fixed={!item.can.triage}
+        >
           {item.milestone ? <span className="text-xs text-text-1">{item.milestone.title}</span> : undefined}
         </Fact>
         {item.kind === "issue" && <TypeFact item={item} />}
@@ -318,10 +335,10 @@ function NoteFact({ id }: { id: number }) {
 }
 
 function TypeFact({ item }: { item: ItemSummary }) {
-  const { data: types } = useIssueTypes(item.repoId);
+  const { data: types } = useIssueTypes(item.can.triage ? item.repoId : null);
   if (!item.issueType && !types?.length) return null;
   return (
-    <Fact icon="shapes" label="Issue type" action="item.type" empty="Type">
+    <Fact icon="shapes" label="Issue type" action="item.type" empty="Type" fixed={!item.can.triage}>
       {item.issueType ? (
         <span className="flex items-center gap-1.5 text-xs text-text-1">
           <span
@@ -407,7 +424,7 @@ function ActionBar({ item, detail }: { item: ItemSummary; detail: ItemDetail | u
       >
         Reply
       </Button>
-      {item.state === "open" ? (
+      {!item.can.close ? null : item.state === "open" ? (
         <Button
           size="sm"
           icon="issueClosed"
@@ -437,27 +454,31 @@ function ActionBar({ item, detail }: { item: ItemSummary; detail: ItemDetail | u
         action="item.snooze"
         onClick={() => run("item.snooze")}
       />
-      <IconButton
-        icon="label"
-        label="Labels"
-        tipKeys={primaryKey("item.label")}
-        size="sm"
-        tone="default"
-        action="item.label"
-        onClick={() => run("item.label")}
-      />
-      <IconButton
-        icon="assign"
-        label="Assignees"
-        tipKeys={primaryKey("item.assign")}
-        size="sm"
-        tone="default"
-        action="item.assign"
-        onClick={() => run("item.assign")}
-      />
+      {item.can.triage && (
+        <>
+          <IconButton
+            icon="label"
+            label="Labels"
+            tipKeys={primaryKey("item.label")}
+            size="sm"
+            tone="default"
+            action="item.label"
+            onClick={() => run("item.label")}
+          />
+          <IconButton
+            icon="assign"
+            label="Assignees"
+            tipKeys={primaryKey("item.assign")}
+            size="sm"
+            tone="default"
+            action="item.assign"
+            onClick={() => run("item.assign")}
+          />
+        </>
+      )}
       {detail?.pr && (
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {item.pr?.draft && item.state === "open" && (
+          {item.pr?.draft && item.state === "open" && (item.can.write || detail.viewerDidAuthor) && (
             <Button size="sm" icon="prOpen" onClick={() => act({ type: "readyForReview", itemId: item.id })}>
               Ready for review
             </Button>

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from "react";
 import { primaryKey } from "@/actions/registry";
-import { run } from "@/actions/run";
+import { canRun, currentCtx, run } from "@/actions/run";
 import { useSelection } from "@/app/stores";
 import { gsap } from "@/motion/gsap";
 import { dur, moving } from "@/motion/level";
@@ -27,6 +27,8 @@ export function BulkBar() {
         : { autoAlpha: 0, y: 14, duration: dur(0.16), ease: "power2.in" },
     );
   }, [count]);
+  const ctx = currentCtx();
+  const off = (id: string) => count > 0 && !canRun(id, ctx);
   return (
     <div
       ref={el}
@@ -64,6 +66,7 @@ export function BulkBar() {
         size="sm"
         tone="default"
         action="item.label"
+        disabled={off("item.label")}
         onClick={() => run("item.label")}
       />
       <IconButton
@@ -73,6 +76,7 @@ export function BulkBar() {
         size="sm"
         tone="default"
         action="item.assign"
+        disabled={off("item.assign")}
         onClick={() => run("item.assign")}
       />
       <IconButton
@@ -82,6 +86,7 @@ export function BulkBar() {
         size="sm"
         tone="default"
         action="item.close"
+        disabled={off("item.close")}
         onClick={() => run("item.close")}
       />
       <IconButton

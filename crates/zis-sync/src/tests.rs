@@ -7,10 +7,14 @@ use wiremock::{
     matchers::{body_string_contains, method, path, query_param},
 };
 use zis_github::Host;
-use zis_model::{AccountKind, ChangeKind, Lens, QueryCtx, Scope, TokenStorage};
-use zis_store::{NewAccount, Store};
+use zis_model::{
+    AccountKind, Action, Actor, Affiliation, Change, ChangeKind, ChangeReason, ItemKind, ItemState, Lens,
+    OpState, Permission, QueryCtx, Rule, RuleAction, RuleTrigger, Scope, TokenStorage,
+    remote::{RemoteItem, RemoteRepo},
+};
+use zis_store::{ApplyMode, ChangeSet, NewAccount, Store, Submit};
 
-use crate::Engine;
+use crate::{Engine, EngineEvent};
 
 fn iso(ms: i64) -> String {
     chrono_like(ms)
@@ -498,4 +502,241 @@ async fn new_issues_from_a_template_ask_github_to_apply_it() {
             .any(|r| r.method == wiremock::http::Method::POST && r.url.path().ends_with("/issues"))
     );
     assert!(store.repo(created.repo_id).await.unwrap().only_mine);
+}
+
+async fn signed_in(server: &MockServer, dir: &tempfile::TempDir) -> (Arc<Engine>, Store, i64) {
+    let store = Store::open(dir.path().join("zis.db")).unwrap();
+    let account = store
+        .upsert_account(NewAccount {
+            host: "ghe.test".into(),
+            user_node_id: "U1".into(),
+            login: "me".into(),
+            name: None,
+            avatar_url: String::new(),
+            kind: AccountKind::Pat,
+            scopes: vec![],
+            secret_ref: "acct:test".into(),
+            storage: TokenStorage::File,
+        })
+        .await
+        .unwrap();
+    let engine = Engine::new(store.clone(), reqwest::Client::new());
+    attach(&engine, account.id, server);
+    (engine, store, account.id)
+}
+
+fn attach(engine: &Engine, account: i64, server: &MockServer) {
+    engine.attach_host(
+        account,
+        Host::custom("ghe.test", &server.uri(), &format!("{}/graphql", server.uri()), &server.uri()),
+        "me",
+        SecretString::from("tok"),
+    );
+}
+
+fn remote(node: &str, name: &str, permission: Permission) -> RemoteRepo {
+    RemoteRepo {
+        node_id: node.into(),
+        owner: "acme".into(),
+        name: name.into(),
+        description: None,
+        is_private: false,
+        is_archived: false,
+        is_fork: false,
+        has_issues: true,
+        pushed_at: Some(1),
+        viewer_permission: Some(permission),
+    }
+}
+
+fn plain_issue(node: &str, number: i64) -> RemoteItem {
+    let now = zis_store::now_ms();
+    RemoteItem {
+        node_id: node.into(),
+        kind: ItemKind::Issue,
+        number,
+        url: String::new(),
+        title: format!("Crash {number}"),
+        body: String::new(),
+        body_html: None,
+        state: ItemState::Open,
+        state_reason: None,
+        author: Some(Actor { login: "stranger".into(), avatar_url: String::new() }),
+        author_association: None,
+        created_at: now,
+        updated_at: now,
+        closed_at: None,
+        locked: false,
+        milestone: None,
+        issue_type: None,
+        parent: None,
+        sub_total: 0,
+        sub_completed: 0,
+        comment_count: 0,
+        reaction_count: 0,
+        labels: vec![],
+        assignees: vec![],
+        last_comments: vec![],
+        viewer_can_update: false,
+        viewer_did_author: false,
+        pr: None,
+    }
+}
+
+async fn repos_with_issue(store: &Store, account: i64, repos: Vec<(RemoteRepo, RemoteItem)>) -> Vec<i64> {
+    let found = repos.iter().map(|(r, _)| (r.clone(), Affiliation::Manual)).collect();
+    store.apply_discovery(account, 0, "ghe.test".into(), found, false, false).await.unwrap();
+    let mut out = Vec::new();
+    for (r, issue) in repos {
+        let number = issue.number;
+        let repo =
+            store.repo_by_name("ghe.test".into(), "acme".into(), r.name.clone()).await.unwrap().unwrap();
+        store.apply_items(account, 0, repo, vec![issue], ApplyMode::Targeted).await.unwrap();
+        let full = format!("acme/{}", r.name);
+        out.push(store.find_item("ghe.test".into(), full, number).await.unwrap().unwrap());
+    }
+    out
+}
+
+async fn op_states(store: &Store) -> Vec<(OpState, Option<String>)> {
+    store.ops().await.unwrap().into_iter().map(|o| (o.state, o.error)).collect()
+}
+
+async fn settle(store: &Store, want: impl Fn(&[(OpState, Option<String>)]) -> bool) {
+    for _ in 0..100 {
+        if want(&op_states(store).await) {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the outbox never got there: {:?}", op_states(store).await);
+}
+
+#[tokio::test]
+async fn a_comment_waits_for_you_to_sign_in_again() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, store, account) = signed_in(&server, &dir).await;
+    let repos = vec![(remote("R1", "zbot", Permission::Admin), plain_issue("I_1", 7))];
+    let item = repos_with_issue(&store, account, repos).await[0];
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(401)).mount(&server).await;
+    store
+        .submit(Submit {
+            action: Action::Comment { item_id: item, body: "On it".into(), reply_to: None },
+            account: None,
+            undo_ms: 0,
+        })
+        .await
+        .unwrap();
+    tokio::spawn(engine.clone().run_outbox());
+    settle(&store, |ops| {
+        ops.iter().any(|(_, e)| e.as_deref().is_some_and(|e| e.contains("sign in to GitHub again")))
+    })
+    .await;
+
+    server.reset().await;
+    Mock::given(body_string_contains("On it"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": { "addComment": {
+            "commentEdge": { "node": { "id": "C9", "url": "", "body": "On it", "createdAt": iso(1000),
+                "updatedAt": iso(1000), "lastEditedAt": null, "isMinimized": false, "minimizedReason": null,
+                "authorAssociation": "NONE", "viewerCanUpdate": true, "viewerCanDelete": true,
+                "viewerDidAuthor": true, "author": { "login": "me", "avatarUrl": "" } } } } } })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    attach(&engine, account, &server);
+    engine.resume_outbox().await;
+    settle(&store, |ops| ops.iter().all(|(s, _)| *s == OpState::Done)).await;
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn a_refused_comment_hands_the_text_back() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, store, account) = signed_in(&server, &dir).await;
+    let repos = vec![(remote("R1", "zbot", Permission::Read), plain_issue("I_1", 7))];
+    let item = repos_with_issue(&store, account, repos).await[0];
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(403).set_body_json(json!({ "message": "Locked" })))
+        .mount(&server)
+        .await;
+    let mut rx = engine.subscribe();
+    store
+        .submit(Submit {
+            action: Action::Comment { item_id: item, body: "A long answer".into(), reply_to: None },
+            account: None,
+            undo_ms: 0,
+        })
+        .await
+        .unwrap();
+    tokio::spawn(engine.clone().run_outbox());
+    let lost = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let Ok(EngineEvent::Op(op)) = rx.recv().await
+                && op.state == OpState::Failed
+            {
+                return op.lost_text;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(lost.as_deref(), Some("A long answer"));
+    engine.shutdown();
+}
+
+#[tokio::test]
+async fn rules_leave_repositories_you_cant_label_alone() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let (engine, store, account) = signed_in(&server, &dir).await;
+    let repos = vec![
+        (remote("R1", "zbot", Permission::Admin), plain_issue("I_1", 1)),
+        (remote("R2", "lumen", Permission::Read), plain_issue("I_2", 2)),
+    ];
+    let ids = repos_with_issue(&store, account, repos).await;
+    let (own, outside) = (ids[0], ids[1]);
+    store
+        .save_rule(Rule {
+            id: "r".into(),
+            name: "Triage".into(),
+            enabled: true,
+            scope: Scope::All,
+            query: String::new(),
+            trigger: RuleTrigger::NewItem,
+            actions: vec![RuleAction::AddLabel { name: "triage".into() }],
+            fire_count: 0,
+            last_fired_at: None,
+            position: 0,
+        })
+        .await
+        .unwrap();
+    let change = |id| Change {
+        kind: ChangeKind::NewItem,
+        item_id: id,
+        item_kind: ItemKind::Issue,
+        repo_id: 0,
+        repo_full_name: "acme/x".into(),
+        number: 1,
+        title: "Crash".into(),
+        actor: None,
+        at: 0,
+        mentions_me: false,
+        detail: None,
+    };
+    let set = ChangeSet {
+        seq: 1,
+        reason: ChangeReason::Sync,
+        upserted: vec![own, outside],
+        removed: vec![],
+        details: vec![],
+        repos: vec![],
+        domains: vec![],
+        counts_dirty: false,
+        changes: vec![change(own), change(outside)],
+    };
+    engine.apply_rules(&set).await;
+    let touched: Vec<i64> = store.ops().await.unwrap().into_iter().flat_map(|o| o.item_ids).collect();
+    assert_eq!(touched, vec![own]);
 }

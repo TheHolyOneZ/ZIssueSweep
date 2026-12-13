@@ -167,6 +167,14 @@ export const ICON_MOTION: Partial<Record<IconName, Build>> = {
       { scale: 1, duration: 0.3, ease: "back.out(3)" },
     );
   },
+  image: (q, tl) => {
+    tl.fromTo(
+      q(p("hill")),
+      { drawSVG: "0%" },
+      { drawSVG: "100%", duration: 0.4, ease: "power2.inOut" },
+      0,
+    ).fromTo(q(p("sun")), { y: 4 }, { y: 0, duration: 0.36, ease: "back.out(2)" }, 0.06);
+  },
   bell: (q, tl) => {
     tl.to(q(p("bell")), {
       keyframes: { rotation: [0, 14, -12, 8, -4, 0] },

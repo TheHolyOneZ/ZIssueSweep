@@ -8,13 +8,14 @@ import { agoLong, fullDate } from "@/lib/time";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { confirm } from "@/ui/Confirm";
-import { TextArea } from "@/ui/Controls";
 import { cn } from "@/ui/cx";
 import { IconButton } from "@/ui/IconButton";
 import { LabelChip } from "@/ui/LabelChip";
+import { pendingTokens } from "./attach";
 import { Markdown } from "./Markdown";
-import { copyText } from "./ops";
+import { copyText, finishOnGitHub } from "./ops";
 import { Reactions } from "./Reactions";
+import { AttachArea } from "./useAttach";
 
 type Entry =
   | { type: "comment"; at: number; c: Comment; index: number }
@@ -185,7 +186,9 @@ function CommentBlock({
   const [draft, setDraft] = useState(c.body);
   const [busy, setBusy] = useState(false);
   const itemId = detail.summary.id;
+  const uploading = pendingTokens(draft).length > 0;
   const save = async () => {
+    if (uploading) return;
     setBusy(true);
     const r = isBody
       ? await act({ type: "editItem", itemId, title: null, body: draft })
@@ -268,11 +271,18 @@ function CommentBlock({
         </header>
         {editing ? (
           <div className="mt-2 flex flex-col gap-2">
-            <TextArea
+            <AttachArea
               autoFocus
               value={draft}
               rows={Math.min(16, Math.max(4, draft.split("\n").length + 1))}
-              onChange={(e) => setDraft(e.target.value)}
+              onChange={setDraft}
+              target={{
+                host: detail.summary.host,
+                fullName: detail.summary.repoFullName,
+                write: detail.summary.can.write,
+              }}
+              onBrowser={() => void finishOnGitHub(c.url, draft)}
+              copies={!!draft.trim()}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
                   e.preventDefault();
@@ -285,7 +295,14 @@ function CommentBlock({
               <Button size="sm" tone="quiet" onClick={() => setEditing(false)}>
                 Cancel
               </Button>
-              <Button size="sm" tone="signal" keys="mod+enter" loading={busy} onClick={save}>
+              <Button
+                size="sm"
+                tone="signal"
+                keys="mod+enter"
+                loading={busy}
+                disabled={uploading}
+                onClick={save}
+              >
                 Save
               </Button>
             </div>

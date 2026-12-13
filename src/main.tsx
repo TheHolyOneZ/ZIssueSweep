@@ -30,4 +30,11 @@ async function boot() {
   );
 }
 
+for (const type of ["dragover", "drop"] as const)
+  window.addEventListener(type, (e) => {
+    if (e.defaultPrevented || !e.dataTransfer?.types.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  });
+
 void boot();

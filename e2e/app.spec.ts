@@ -255,6 +255,8 @@ test("calendar drag plans an issue and auto-plan fills the week", async ({ page 
   await expect(card).toBeVisible();
   const title = (await card.textContent()) ?? "";
   const target = page.locator(`[data-drop="${tomorrow()}"]`);
+  if (!(await target.count())) await page.getByRole("button", { name: "Next week" }).click();
+  await expect(target).toBeVisible();
   await card.hover();
   const a = await card.boundingBox();
   const b = await target.boundingBox();
@@ -547,4 +549,248 @@ test("a closed new issue comes back as a draft until it's discarded", async ({ p
   await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("");
   await expect(dialog.getByRole("button", { name: "Discard draft" })).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+const png = (name: string) => ({
+  name,
+  mimeType: "image/png",
+  buffer: Buffer.from("iVBORw0KGgo=", "base64"),
+});
+
+const inRepo = (repo: string, more = "") =>
+  `#/inbox?lens=all&scope=issues&q=${encodeURIComponent(`repo:${repo} is:open ${more}`.trim())}`;
+
+async function watchOpened(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { opened: string[]; copied: string[] };
+    w.opened = [];
+    w.copied = [];
+    window.open = (url) => {
+      w.opened.push(String(url));
+      return null;
+    };
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText: async (t: string) => void w.copied.push(t) },
+    });
+  });
+  return () =>
+    page.evaluate(() => {
+      const w = window as unknown as { opened: string[]; copied: string[] };
+      return { opened: w.opened, copied: w.copied };
+    });
+}
+
+async function drop(page: Page, selector: string, name: string, type: string) {
+  const data = await page.evaluateHandle(
+    ([n, t]) => {
+      const d = new DataTransfer();
+      d.items.add(new File([new Uint8Array([1, 2, 3])], n!, { type: t! }));
+      return d;
+    },
+    [name, type],
+  );
+  await page.dispatchEvent(selector, "dragover", { dataTransfer: data });
+  await page.dispatchEvent(selector, "drop", { dataTransfer: data });
+}
+
+test("images go up where you can write", async ({ page }) => {
+  const errors = await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await page.keyboard.press("j");
+  await page.keyboard.press("r");
+  const box = page.getByRole("textbox", { name: "Comment" });
+  await box.fill("It looks like this:");
+  await page.locator("article [data-attach-input]").setInputFiles([png("login error.png"), png("menu.png")]);
+  await expect(box).toHaveValue(/Uploading login error\.png/);
+  await expect(page.getByRole("button", { name: /^Comment/ }).last()).toBeDisabled();
+  await expect(box).toHaveValue(
+    /^It looks like this:\n!\[login error\]\(https:\/\/github\.com\/user-attachments\/assets\/\S+\)\n!\[menu\]\(https:\S+\)\n$/,
+  );
+  await expect(page.getByRole("button", { name: /^Comment/ }).last()).toBeEnabled();
+  await drop(page, 'textarea[aria-label="Comment"]', "clip.mp4", "video/mp4");
+  await expect(box).toHaveValue(/\n\nhttps:\/\/github\.com\/user-attachments\/assets\/\S+\n\n$/);
+
+  const before = await box.inputValue();
+  await page.locator("article [data-attach-input]").setInputFiles(png("broken.png"));
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Couldn't upload broken.png" }).first(),
+  ).toBeVisible();
+  await expect(box).not.toHaveValue(/broken|Uploading/);
+  expect((await box.inputValue()).trimEnd()).toBe(before.trimEnd());
+
+  await drop(page, 'textarea[aria-label="Comment"]', "log.txt", "text/plain");
+  await expect(page.getByRole("note")).toContainText("log.txt isn't an image or a video");
+  await page.getByRole("note").getByRole("button", { name: "Dismiss" }).click();
+  await expect(page.getByRole("note")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("an upload finishes even if you look at another issue meanwhile", async ({ page }) => {
+  await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await page.keyboard.press("j");
+  await page.keyboard.press("r");
+  const box = page.getByRole("textbox", { name: "Comment" });
+  await box.fill("See");
+  await page.locator("article [data-attach-input]").setInputFiles(png("shot.png"));
+  await expect(box).toHaveValue(/Uploading/);
+  const first = page.url();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("j");
+  await expect(page).not.toHaveURL(first);
+  await page.waitForTimeout(700);
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(first);
+  await expect(box).toHaveValue(/^See\n!\[shot\]\(https:\/\/github\.com\/user-attachments/);
+});
+
+test("images for someone else's repository finish on GitHub", async ({ page }) => {
+  const seen = await watchOpened(page);
+  const errors = await openList(page, inRepo("lumen-tools/shader-park"));
+  await page.keyboard.press("j");
+  await page.keyboard.press("r");
+  const box = page.getByRole("textbox", { name: "Comment" });
+  await box.fill("Happens here too");
+  await page.locator("article").getByRole("button", { name: "Add images or videos" }).click();
+  const note = page.getByRole("note");
+  await expect(note).toContainText("you don't have it in lumen-tools/shader-park");
+  await note.getByRole("button", { name: "Finish on GitHub" }).click();
+  await expect(note).toHaveCount(0);
+  const { opened, copied } = await seen();
+  expect(opened[0]).toContain("github.com/lumen-tools/shader-park/issues/");
+  expect(copied).toEqual(["Happens here too"]);
+  await expect(box).toHaveValue("Happens here too");
+  expect(errors).toEqual([]);
+});
+
+test("screenshots go into a new issue and its preview", async ({ page }) => {
+  await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await page.keyboard.press("j");
+  await page.keyboard.press("n");
+  const dialog = page.getByRole("dialog", { name: "New issue" });
+  await expect(dialog.locator("[data-repo-picker]")).toContainText("zcore-labs/anti-toolkit");
+  await dialog.getByRole("textbox", { name: "Title" }).fill("Settings overlap the sidebar");
+  await dialog.locator("[data-attach-input]").setInputFiles(png("overlap.png"));
+  await expect(dialog.getByRole("button", { name: /Open issue/ })).toBeDisabled();
+  await expect(dialog.getByRole("textbox", { name: "Description" })).toHaveValue(
+    /!\[overlap\]\(https:\/\/github\.com\/user-attachments/,
+  );
+  await expect(dialog.getByRole("button", { name: /Open issue/ })).toBeEnabled();
+});
+
+test("labels stay with the maintainers in someone else's repository", async ({ page }) => {
+  const errors = await openList(page, inRepo("lumen-tools/shader-park", "-author:@me"));
+  await page.keyboard.press("j");
+  const bar = page.getByRole("toolbar", { name: "Item actions" });
+  await expect(bar.getByRole("button", { name: "Snooze" })).toBeVisible();
+  for (const name of ["Labels", "Assignees", /^Close/])
+    await expect(bar.getByRole("button", { name })).toHaveCount(0);
+  await expect(page.locator("article header").getByRole("button", { name: "Labels" })).toHaveCount(0);
+  await page.keyboard.press("l");
+  await expect(page.getByRole("status").filter({ hasText: "Only maintainers can set labels" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Labels" })).toHaveCount(0);
+  await page.keyboard.press("r");
+  const box = page.getByRole("textbox", { name: "Comment" });
+  await box.fill("Same here");
+  await expect(page.locator("article").getByRole("button", { name: /Comment and close/ })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("you can still close what you opened elsewhere", async ({ page }) => {
+  await openList(page, inRepo("lumen-tools/shader-park", "author:@me"));
+  await page.keyboard.press("j");
+  const bar = page.getByRole("toolbar", { name: "Item actions" });
+  await expect(bar.getByRole("button", { name: /^Close/ })).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Labels" })).toHaveCount(0);
+});
+
+test("labeling a mixed selection skips what you can't change", async ({ page }) => {
+  await openList(
+    page,
+    `#/inbox?lens=all&scope=issues&q=${encodeURIComponent("repo:lumen-tools/shader-park,zcore-labs/anti-toolkit is:open sort:repo")}`,
+  );
+  const list = page.locator("[data-list]");
+  await list
+    .locator('[data-row-id][aria-label*="shader-park"]')
+    .first()
+    .click({ modifiers: ["Control"] });
+  const bulk = page.getByRole("toolbar", { name: "Bulk actions" });
+  await expect(bulk.getByRole("button", { name: "Labels" })).toBeDisabled();
+  for (let i = 0; i < 40; i++) {
+    if (await list.locator('[data-row-id][aria-label*="anti-toolkit"]').count()) break;
+    await list.hover();
+    await page.mouse.wheel(0, 400);
+  }
+  await list
+    .locator('[data-row-id][aria-label*="anti-toolkit"]')
+    .first()
+    .click({ modifiers: ["Control"] });
+  await expect(bulk.getByRole("button", { name: "Labels" })).toBeEnabled();
+  await bulk.getByRole("button", { name: "Labels" }).click();
+  await expect(page.getByRole("dialog", { name: "Labels" })).toContainText("Skips 1 item");
+});
+
+test("a rejected token can be renewed in place", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?signedout#/settings?tab=accounts");
+  const row = page.getByRole("listitem").filter({ hasText: "git.harbor.internal" }).first();
+  await expect(row).toContainText("GitHub rejected the token");
+  await row.getByRole("button", { name: "Sign in again" }).click();
+  const dialog = page.getByRole("dialog", { name: /Sign in again as/ });
+  await expect(dialog.getByRole("radio", { name: "Token" })).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByRole("button", { name: "GitHub Enterprise?" })).toHaveCount(0);
+  await dialog.getByRole("textbox", { name: "Personal access token" }).fill("ghp_0123456789abcdefghij");
+  await dialog.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).not.toContainText("GitHub rejected the token");
+  await expect(row.getByRole("button", { name: "Sign in again" })).toHaveCount(0);
+  await expect(row).toContainText("API points left");
+  expect(errors).toEqual([]);
+});
+
+test("a comment GitHub refuses comes back to the reply box", async ({ page }) => {
+  await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await page.keyboard.press("j");
+  await page.keyboard.press("r");
+  const box = page.getByRole("textbox", { name: "Comment" });
+  await box.fill("Refused: a long answer I don't want to type twice");
+  await page.keyboard.press("Control+Enter");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "GitHub didn't take your comment" }).first(),
+  ).toBeVisible();
+  await expect(box).toHaveValue("Refused: a long answer I don't want to type twice");
+});
+
+test("the last words typed before switching issues are kept", async ({ page }) => {
+  await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await page.keyboard.press("j");
+  await page.keyboard.press("r");
+  await page.getByRole("textbox", { name: "Comment" }).fill("Half a thought");
+  const first = page.url();
+  await page.evaluate(() => {
+    window.location.hash = window.location.hash.replace(/item=(\d+)/, (_, n) => `item=${Number(n) + 1}`);
+  });
+  await expect(page).not.toHaveURL(first);
+  await page.goBack();
+  await expect(page.getByRole("textbox", { name: "Comment" })).toHaveValue("Half a thought");
+});
+
+test("after a reply the keys keep moving through the list", async ({ page }) => {
+  await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await page.keyboard.press("j");
+  const block = page.locator("article article").first();
+  await block.hover();
+  await block.getByRole("button", { name: "Quote reply" }).click();
+  const box = page.getByRole("textbox", { name: "Comment" });
+  await expect(box).toBeFocused();
+  await expect(box).toHaveValue(/^> /);
+  const first = page.url();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("j");
+  await expect(page).not.toHaveURL(first);
+  await page.waitForTimeout(300);
+  await expect(box).not.toBeFocused();
+  await expect(box).toHaveValue("");
+  await page.keyboard.press("k");
+  await expect(page).toHaveURL(first);
+  await expect(box).toHaveValue(/^> /);
 });

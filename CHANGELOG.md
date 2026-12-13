@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.2
+
+Images in comments and issues, a Sign in again button, and labels you can't change are no longer offered.
+
+- Add images and videos to replies, new issues, reviews and edited comments. Paste them, drop them or use the image button. GitHub takes them from apps only in repositories where you have write access, and up to 10 MB each. Everywhere else the app says so and Finish on GitHub opens the issue in your browser with your text copied. (#2)
+- Sign in again: when GitHub rejects a token, the account has a button to renew it in place. Your lists, drafts, plans and notes stay, and changes that were waiting are sent once you're back in. Before, you had to sign out and start over. (#2)
+- Accounts shows when your API points are back to 5,000. GitHub gives you that many every hour. (#2)
+- Notifications on Windows no longer carry a huge icon. The small one next to the app's name stays. (#3)
+- Labels, assignees, milestones and issue types can only be changed where GitHub lets you. They are real labels on GitHub that everyone sees, so in other people's projects you now see them without the buttons. You can still close and reopen issues you opened yourself. Rules skip those repositories too. (#4)
+- If you signed in with the GitHub CLI and its token changes, the app picks up the new one on its own.
+- A comment GitHub refuses goes back into the reply box instead of being lost, and a comment sent while you're signed out waits for you.
+- After a reply, J and K keep moving through the list. The cursor used to jump into the next issue's reply box, and a quoted reply could end up in the wrong issue.
+- The last words typed right before switching to another issue are kept in the draft.
+- Longer notices are shown in full instead of being cut after one line.
+
 ## 1.0.1
 
 The window fits smaller screens now, and ZIssueSweep works for people who mostly open issues on other people's projects, not only for maintainers.

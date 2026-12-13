@@ -98,7 +98,7 @@ export function SubIssues({ detail }: { detail: ItemDetail }) {
               stretch
             />
             <span className="flex-1" />
-            <AddSubIssue detail={detail} />
+            {s.can.triage && <AddSubIssue detail={detail} />}
           </header>
           <ul className="mt-2 flex flex-col">
             {subs.map((x) => (
@@ -118,7 +118,7 @@ export function SubIssues({ detail }: { detail: ItemDetail }) {
                   {x.title}
                 </button>
                 <span className="mono shrink-0 text-[11px] text-text-3">#{x.number}</span>
-                {x.id != null && (
+                {x.id != null && s.can.triage && (
                   <IconButton
                     icon="x"
                     label="Remove sub-issue"

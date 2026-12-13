@@ -109,6 +109,7 @@ impl Engine {
                         self.emit(EngineEvent::AuthInvalid {
                             account_id: account.id,
                             login: account.login.clone(),
+                            first: !account.signed_out,
                         });
                     } else if !e.is_rate() {
                         let _ = self

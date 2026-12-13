@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use rusqlite::{Connection, Row, params_from_iter, types::Value};
 use zis_model::{
-    Actor, ChecksState, ChipCount, ChipSpec, Counts, Facet, Facets, IssueTypeRef, ItemId, ItemKind, ItemPage,
-    ItemRef, ItemState, ItemSummary, Label, Lens, LensCount, Mergeable, MilestoneRef, PlanInfo, PrSummary,
-    QueryCtx, ReviewDecision, Scope, ScopeCounts, StateCounts, StateFilter, StateReason, SubIssueProgress,
-    UnreadKind,
+    Actor, ChecksState, ChipCount, ChipSpec, Counts, Facet, Facets, IssueTypeRef, ItemAccess, ItemId,
+    ItemKind, ItemPage, ItemRef, ItemState, ItemSummary, Label, Lens, LensCount, Mergeable, MilestoneRef,
+    Permission, PlanInfo, PrSummary, QueryCtx, ReviewDecision, Scope, ScopeCounts, StateCounts, StateFilter,
+    StateReason, SubIssueProgress, UnreadKind,
 };
 
 use crate::{
@@ -26,7 +26,11 @@ pub const SUMMARY_COLS: &str =
     i.unread_kind, i.seen_comment_count, i.snoozed_until, i.involves, i.last_actor_is_me, i.locked,
     p.item_id, p.is_draft, p.review_decision, p.checks_state, p.mergeable, p.additions, p.deletions,
     p.changed_files, p.head_ref, p.base_ref, i.parent_ref, i.sub_total, i.sub_completed,
-    pl.item_id, pl.day, pl.hide, pl.rank, pl.remind_at, pl.note != '', r.only_mine";
+    pl.item_id, pl.day, pl.hide, pl.rank, pl.remind_at, pl.note != '', r.only_mine, r.is_archived,
+    (SELECT a.permission FROM repo_access a JOIN accounts x ON x.id = a.account_id
+     WHERE a.repo_id = i.repo_id AND x.enabled = 1 AND a.permission IS NOT NULL
+     ORDER BY CASE a.permission WHEN 'admin' THEN 0 WHEN 'maintain' THEN 1 WHEN 'write' THEN 2
+       WHEN 'triage' THEN 3 ELSE 4 END LIMIT 1)";
 
 pub fn item_url(host: &str, full_name: &str, kind: ItemKind, number: i64) -> String {
     let base = repo_url(host, full_name);
@@ -92,6 +96,8 @@ pub fn row_summary(r: &Row) -> rusqlite::Result<ItemSummary> {
     };
     let parent: Option<ItemRef> = r.get::<_, Option<String>>(42)?.and_then(|j| serde_json::from_str(&j).ok());
     let sub_total: i64 = r.get(43)?;
+    let locked: bool = r.get(31)?;
+    let permission = r.get::<_, Option<String>>(53)?.as_deref().and_then(Permission::parse);
     Ok(ItemSummary {
         id: r.get(0)?,
         kind,
@@ -128,7 +134,8 @@ pub fn row_summary(r: &Row) -> rusqlite::Result<ItemSummary> {
             && crate::filter::waits_on_me(kind, inv, comment_count, r.get(51)?),
         mentioned: inv & (involves::MENTIONED | involves::TEAM_MENTIONED) != 0,
         following: inv & involves::FOLLOWING != 0,
-        locked: r.get(31)?,
+        locked,
+        can: ItemAccess::new(permission, inv & involves::AUTHOR != 0, locked, r.get(52)?),
         pr,
         parent,
         sub_issues: (sub_total > 0)

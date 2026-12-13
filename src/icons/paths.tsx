@@ -93,9 +93,17 @@ export type IconName =
   | "checks"
   | "x"
   | "dot"
-  | "star";
+  | "star"
+  | "image";
 
 export const ICON_PATHS: Record<IconName, ReactNode> = {
+  image: (
+    <>
+      <rect x="3" y="3.5" width="14" height="13" rx="1.8" />
+      <circle data-p="sun" cx="7.4" cy="7.9" r="1.4" />
+      <path data-p="hill" d="m4.4 16.2 6.5-6.1a1.3 1.3 0 0 1 1.8 0L17 14.2" />
+    </>
+  ),
   star: (
     <path
       data-p="star"

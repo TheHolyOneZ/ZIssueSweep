@@ -3,6 +3,7 @@ import { primaryKey } from "@/actions/registry";
 import { useAccounts, useAppInfo } from "@/data/hooks";
 import { inTauri } from "@/data/ipc";
 import { Icon } from "@/icons/Icon";
+import { liveBudget } from "@/lib/budget";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cx";
@@ -88,17 +89,31 @@ function Accounts() {
               <Avatar actor={{ login: a.login, avatarUrl: a.avatarUrl }} size={28} />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-[600] text-text-1">{a.login}</div>
-                <div className="truncate text-xs text-text-3">
+                <div className={cn("text-xs text-text-3", !a.lastError && "truncate")}>
                   {a.lastError ? <span className="text-danger">{a.lastError}</span> : a.host}
                 </div>
                 {a.rate && (
                   <Ticks
-                    value={a.rate.remaining / Math.max(1, a.rate.limit)}
+                    value={liveBudget(a.rate).remaining / Math.max(1, a.rate.limit)}
                     count={30}
                     height={5}
                     tone="open"
                     className="mt-1.5"
                   />
+                )}
+                {a.signedOut && (
+                  <Button
+                    size="xs"
+                    tone="signal"
+                    icon="key"
+                    className="mt-2"
+                    onClick={() => {
+                      close();
+                      useUi.getState().open("signIn", a.id);
+                    }}
+                  >
+                    Sign in again
+                  </Button>
                 )}
               </div>
             </div>

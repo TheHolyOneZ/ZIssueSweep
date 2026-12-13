@@ -1,8 +1,9 @@
 import { autoUpdate, FloatingPortal, flip, offset, shift, useFloating } from "@floating-ui/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useDrafts, useUi } from "@/app/stores";
+import { draftKey, joinDraft, useDrafts, useUi } from "@/app/stores";
 import type { ItemSummary } from "@/bindings";
 import { act } from "@/data/act";
+import { useActAs } from "@/data/actAs";
 import { useMarkdown, useSettings, useSnippets, useUsers } from "@/data/hooks";
 import { commands } from "@/data/ipc";
 import { Icon, type IconName } from "@/icons/Icon";
@@ -18,6 +19,7 @@ import { Kbd } from "@/ui/Kbd";
 import { Tooltip } from "@/ui/Tooltip";
 import { Markdown } from "./Markdown";
 import * as ops from "./ops";
+import { AttachNote, useAttach } from "./useAttach";
 
 interface Trigger {
   kind: "@" | ":" | ";";
@@ -53,9 +55,12 @@ const TOOLS: { icon: IconName; label: string; wrap: [string, string]; block?: bo
   { icon: "tasks", label: "Task list", wrap: ["- [ ] ", ""], block: true },
 ];
 
+let answeredFocus = 0;
+
 export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => void }) {
-  const key = `item:${item.id}`;
+  const key = draftKey(item.id);
   const draft = useDrafts((s) => s.drafts[key] ?? "");
+  const returned = useDrafts((s) => s.returned[key]);
   const setDraft = useDrafts((s) => s.set);
   const clearDraft = useDrafts((s) => s.clear);
   const [text, setText] = useState(draft);
@@ -65,20 +70,43 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [focused, setFocused] = useState(false);
-  const area = useRef<HTMLTextAreaElement>(null);
   const shell = useRef<HTMLDivElement>(null);
   const { data: settings } = useSettings();
   const focusSignal = useUi((s) => s.composerFocus);
   const replyTarget = useUi((s) => s.replyTarget);
 
-  useEffect(() => setText(draft), [key]);
+  const asAccount = useActAs((s) => s.byItem[item.id] ?? null);
+  const attach = useAttach({
+    value: text,
+    onChange: setText,
+    target: { host: item.host, fullName: item.repoFullName, write: item.can.write, asAccount },
+    onBrowser: () => void ops.finishOnGitHub(item.url, text),
+    disabled: !item.can.comment,
+  });
+  const area = attach.area;
+
+  const taken = useRef(returned);
+  useEffect(() => {
+    taken.current = useDrafts.getState().returned[key];
+    setText(draft);
+  }, [key]);
+  useEffect(() => {
+    if (!returned || taken.current === returned) return;
+    taken.current = returned;
+    setText((t) => joinDraft(returned.body, t));
+  }, [returned]);
   useEffect(() => {
     const t = setTimeout(() => setDraft(key, text), 300);
     return () => clearTimeout(t);
   }, [text, key, setDraft]);
+  const typed = useRef(text);
+  typed.current = text;
+  useEffect(() => () => setDraft(key, typed.current), [key, setDraft]);
 
   useEffect(() => {
-    if (!focusSignal) return;
+    if (!focusSignal || focusSignal === answeredFocus) return;
+    answeredFocus = focusSignal;
+    if (Date.now() - useUi.getState().composerAskedAt > 1500) return;
     setMode("write");
     const target = useUi.getState().replyTarget;
     if (target) {
@@ -205,7 +233,7 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
   };
 
   const send = async (thenClose: boolean) => {
-    if (!text.trim() && !thenClose) return;
+    if (attach.busy || (!text.trim() && !thenClose)) return;
     setBusy(thenClose ? "close" : "comment");
     let ok = true;
     if (text.trim()) {
@@ -221,6 +249,7 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
     }
     setBusy(null);
     if (ok) {
+      typed.current = "";
       setText("");
       setReply(null);
       clearDraft(key);
@@ -229,7 +258,7 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
     }
   };
 
-  const canClose = item.kind === "issue" || item.state === "open";
+  const canClose = item.can.close && (item.kind === "issue" || item.state === "open");
   const closeLabel =
     item.state === "open"
       ? text.trim()
@@ -242,9 +271,11 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
   return (
     <div
       ref={shell}
+      {...attach.drop}
       className={cn(
         "rounded-md bg-sunken shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow duration-150",
-        focused && "shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+        (focused || attach.over) &&
+          "shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
       )}
     >
       {(focused || text) && (
@@ -274,6 +305,18 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
               </button>
             </Tooltip>
           ))}
+          <Tooltip label="Add images or videos">
+            <button
+              type="button"
+              aria-label="Add images or videos"
+              disabled={mode !== "write"}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={attach.pick}
+              className="grid size-7 place-items-center rounded-xs text-text-3 hover:bg-hover hover:text-text-1 disabled:opacity-40"
+            >
+              <Icon name="image" size={15} />
+            </button>
+          </Tooltip>
           {reply && (
             <span className="ml-auto flex items-center gap-1.5 rounded-full bg-signal-soft py-0.5 pr-1 pl-2.5 text-xs text-signal-text">
               <Icon name="reply" size={12} />
@@ -299,11 +342,14 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
             value={text}
             aria-label="Comment"
             placeholder={
-              item.locked
-                ? "This conversation is locked"
+              !item.can.comment
+                ? item.locked
+                  ? "This conversation is locked"
+                  : "This repository is archived and takes no new comments"
                 : "Write a reply. Type @ to mention, ; for a saved reply"
             }
-            disabled={item.locked}
+            disabled={!item.can.comment}
+            onPaste={attach.onPaste}
             onChange={(e) => {
               setText(e.target.value);
               setCaret(e.target.selectionStart);
@@ -354,10 +400,24 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
           />
         </div>
       )}
+      {attach.input}
+      {attach.refused && (
+        <div className="px-2 pb-2">
+          <AttachNote attach={attach} copies={!!text.trim()} />
+        </div>
+      )}
       {(focused || text) && (
         <div className="chrome flex items-center gap-2 border-t border-line-1 px-2 py-2">
           <span className="flex items-center gap-1.5 pl-1.5 text-xs text-text-3">
-            <Kbd keys=";" /> saved replies
+            {attach.busy ? (
+              <>
+                <span className="size-1.5 animate-pulse rounded-full bg-signal" /> Uploading
+              </>
+            ) : (
+              <>
+                <Kbd keys=";" /> saved replies
+              </>
+            )}
           </span>
           <span className="flex-1" />
           {canClose && (
@@ -367,7 +427,7 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
               icon={item.state === "open" ? "issueClosed" : "issueOpen"}
               keys="mod+shift+enter"
               loading={busy === "close"}
-              disabled={!!busy}
+              disabled={!!busy || attach.busy}
               onClick={() => send(true)}
             >
               {closeLabel}
@@ -379,7 +439,7 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
             icon="comment"
             keys="mod+enter"
             loading={busy === "comment"}
-            disabled={!text.trim() || !!busy}
+            disabled={!text.trim() || !!busy || attach.busy}
             onClick={() => send(false)}
           >
             Comment

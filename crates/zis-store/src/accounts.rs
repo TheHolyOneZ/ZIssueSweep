@@ -73,6 +73,7 @@ fn row_account(r: &Row) -> rusqlite::Result<Account> {
         notifications_ok: r.get(7)?,
         enabled: r.get(8)?,
         storage: parse_storage(&r.get::<_, String>(9)?),
+        signed_out: status == "unauthorized",
         last_error: if status == "ok" { None } else { detail.or(Some(status)) },
         rate: match (remaining, limit, reset) {
             (Some(remaining), Some(limit), Some(reset_at)) => Some(RateBudget { remaining, limit, reset_at }),

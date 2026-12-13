@@ -1,3 +1,4 @@
+use base64::{Engine as _, prelude::BASE64_STANDARD};
 use tauri::{AppHandle, Manager, State};
 use zis_github::{Host, auth::DevicePoll};
 use zis_model::*;
@@ -96,7 +97,7 @@ pub async fn account_add_token(state: State<'_, AppState>, host: String, token: 
 pub async fn account_import_gh(state: State<'_, AppState>, host: String) -> R<Account> {
     let h = Host::new(&host);
     let name = h.name.clone();
-    let token = tokio::task::spawn_blocking(move || gh_token(&name))
+    let token = tokio::task::spawn_blocking(move || gh_token(&name, None))
         .await
         .map_err(|e| ApiError::other(e.to_string()))??;
     state.sign_in(&h.name, token, AccountKind::Gh).await
@@ -330,6 +331,22 @@ pub async fn ops_list(state: State<'_, AppState>) -> R<Vec<OpStatus>> {
 #[specta::specta]
 pub async fn create_issue(state: State<'_, AppState>, input: NewIssueInput) -> R<ItemSummary> {
     state.engine.create_issue(input).await
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn asset_upload(
+    state: State<'_, AppState>,
+    host: Option<String>,
+    full_name: String,
+    as_account: Option<AccountId>,
+    name: String,
+    data: String,
+) -> R<String> {
+    let bytes = BASE64_STANDARD
+        .decode(data.as_bytes())
+        .map_err(|_| ApiError::validation("That file couldn't be read"))?;
+    state.engine.upload_asset(host, full_name, as_account, name, bytes).await
 }
 
 #[tauri::command]
