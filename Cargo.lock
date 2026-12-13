@@ -6636,7 +6636,7 @@ dependencies = [
 
 [[package]]
 name = "zis-github"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "chrono",
  "futures",
@@ -6656,7 +6656,7 @@ dependencies = [
 
 [[package]]
 name = "zis-model"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -6666,7 +6666,7 @@ dependencies = [
 
 [[package]]
 name = "zis-query"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -6675,7 +6675,7 @@ dependencies = [
 
 [[package]]
 name = "zis-store"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "chrono",
  "pulldown-cmark",
@@ -6693,7 +6693,7 @@ dependencies = [
 
 [[package]]
 name = "zis-sync"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "futures",
  "reqwest",
@@ -6712,8 +6712,9 @@ dependencies = [
 
 [[package]]
 name = "zissuesweep"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "keyring",
  "notify-rust",

@@ -22,7 +22,7 @@ pub enum EngineEvent {
     RulesFired { rule_id: String, rule_name: String, item_ids: Vec<ItemId> },
     RulePaused { rule_id: String, rule_name: String, reason: String },
     Notify { title: String, body: String, item_id: Option<ItemId>, section: Option<String> },
-    AuthInvalid { account_id: AccountId, login: String },
+    AuthInvalid { account_id: AccountId, login: String, first: bool },
 }
 
 pub(crate) struct Runtime {

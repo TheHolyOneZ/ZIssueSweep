@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAccounts, useSettings, useSyncState } from "@/data/hooks";
 import { commands } from "@/data/ipc";
+import { liveBudget, refillNote } from "@/lib/budget";
 import { agoLong, until } from "@/lib/time";
 import { gsap } from "@/motion/gsap";
 import { moving } from "@/motion/level";
@@ -171,24 +172,29 @@ export function SyncDial() {
           )}
           {!!sync?.budgets.length && (
             <div className="flex flex-col gap-2">
-              <div className="text-xs font-[550] text-text-3">API budget this hour</div>
+              <div className="text-xs font-[550] text-text-3">API points left this hour</div>
               {sync.budgets.map((b) => {
+                const rate = liveBudget(b.rate, now);
                 const acct = accounts?.find((a) => a.id === b.accountId);
                 return (
-                  <div key={b.accountId} className="flex items-center gap-2 text-xs">
+                  <div
+                    key={b.accountId}
+                    className="flex items-center gap-2 text-xs"
+                    title={refillNote(b.rate, now)}
+                  >
                     <Avatar
                       actor={acct ? { login: acct.login, avatarUrl: acct.avatarUrl } : null}
                       size={16}
                     />
                     <span className="w-24 truncate text-text-2">{acct?.login ?? b.accountId}</span>
                     <Ticks
-                      value={b.rate.limit ? b.rate.remaining / b.rate.limit : 0}
+                      value={rate.limit ? rate.remaining / rate.limit : 0}
                       count={24}
-                      tone={b.rate.remaining / Math.max(1, b.rate.limit) < 0.15 ? "danger" : "open"}
+                      tone={rate.remaining / Math.max(1, rate.limit) < 0.15 ? "danger" : "open"}
                       height={7}
                       className="flex-1"
                     />
-                    <span className="num w-10 text-right text-text-3">{b.rate.remaining}</span>
+                    <span className="num w-10 text-right text-text-3">{rate.remaining}</span>
                   </div>
                 );
               })}

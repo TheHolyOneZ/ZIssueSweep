@@ -498,6 +498,8 @@ define(
   {
     id: "item.label",
     title: "Labels…",
+    needs: "triage",
+    denied: "Only maintainers can set labels",
     group: "Items",
     icon: "label",
     keys: ["l"],
@@ -507,6 +509,8 @@ define(
   {
     id: "item.assign",
     title: "Assignees…",
+    needs: "triage",
+    denied: "Only maintainers can assign people",
     group: "Items",
     icon: "assign",
     keys: ["a"],
@@ -516,6 +520,8 @@ define(
   {
     id: "item.assignMe",
     title: "Assign to me",
+    needs: "triage",
+    denied: "Only maintainers can assign people",
     group: "Items",
     icon: "person",
     keys: ["i"],
@@ -541,6 +547,8 @@ define(
   {
     id: "item.milestone",
     title: "Milestone…",
+    needs: "triage",
+    denied: "Only maintainers can set milestones",
     group: "Items",
     icon: "milestone",
     keys: ["m"],
@@ -550,6 +558,8 @@ define(
   {
     id: "item.type",
     title: "Issue type…",
+    needs: "triage",
+    denied: "Only maintainers can set the issue type",
     group: "Items",
     icon: "shapes",
     keys: ["t"],
@@ -561,6 +571,8 @@ define(
   {
     id: "item.close",
     title: "Close…",
+    needs: "close",
+    denied: "Only its author and maintainers can close it",
     group: "Items",
     icon: "issueClosed",
     keys: ["c"],
@@ -571,6 +583,8 @@ define(
   {
     id: "item.reopen",
     title: "Reopen",
+    needs: "close",
+    denied: "Only its author and maintainers can reopen it",
     group: "Items",
     icon: "undo",
     keys: ["shift+c"],

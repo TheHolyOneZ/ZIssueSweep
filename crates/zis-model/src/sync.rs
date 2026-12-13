@@ -285,6 +285,7 @@ pub struct OpStatus {
     pub state: OpState,
     pub item_ids: Vec<ItemId>,
     pub error: Option<String>,
+    pub lost_text: Option<String>,
     pub undo_until: Millis,
     pub created_at: Millis,
 }

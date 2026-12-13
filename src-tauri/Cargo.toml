@@ -31,6 +31,7 @@ secrecy.workspace = true
 uuid.workspace = true
 reqwest.workspace = true
 chrono.workspace = true
+base64 = "0.23"
 specta.workspace = true
 tauri = { version = "2.13.0", features = ["tray-icon", "image-png"] }
 tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }

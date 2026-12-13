@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Logo } from "@/app/Logo";
 import { go, useRoute } from "@/app/nav";
 import { play, setSoundPrefs } from "@/app/sound";
+import { useUi } from "@/app/stores";
 import { originOf, switchTheme } from "@/app/themeSwitch";
 import { ZOOM_STEPS } from "@/app/zoom";
 import type { FocusStyle, HistoryWindow, Signal, SoundPack, Theme } from "@/bindings";
@@ -16,6 +17,7 @@ import { openExternal } from "@/features/item/ops";
 import { startTour } from "@/features/tour/Tour";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useIconHover } from "@/icons/useIconMotion";
+import { liveBudget, refillNote } from "@/lib/budget";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
 import { confirm } from "@/ui/Confirm";
@@ -124,7 +126,7 @@ function Accounts() {
   return (
     <Section
       title="Accounts"
-      description="Each account sweeps the repositories it can see. A repository two accounts can see is swept once, by the account with the most access."
+      description="Each account sweeps the repositories it can see. A repository two accounts can see is swept once, by the account with the most access. GitHub gives every account 5,000 API points an hour, and a quiet sweep uses a handful."
       action={
         <Button size="sm" tone="signal" icon="plus" onClick={() => setAdding(true)}>
           Add account
@@ -136,7 +138,7 @@ function Accounts() {
           <li
             key={a.id}
             className={cn(
-              "flex items-center gap-4 rounded-md bg-ground/50 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line-1)]",
+              "flex flex-wrap items-center gap-x-4 gap-y-3 rounded-md bg-ground/50 px-4 py-3.5 shadow-[inset_0_0_0_1px_var(--line-1)]",
               !a.enabled && "opacity-60",
             )}
           >
@@ -159,19 +161,19 @@ function Accounts() {
                 </span>
                 {!a.notificationsOk && <span>Notifications not available for this token</span>}
               </div>
-              {a.lastError && <div className="mt-1 text-xs text-danger">{a.lastError}</div>}
             </div>
             {a.rate && (
-              <div className="hidden w-40 flex-col gap-1 md:flex">
+              <div className="hidden w-40 flex-col gap-1 lg:flex">
                 <Ticks
-                  value={a.rate.remaining / Math.max(1, a.rate.limit)}
+                  value={liveBudget(a.rate).remaining / Math.max(1, a.rate.limit)}
                   count={30}
                   height={6}
                   tone="open"
                 />
                 <span className="text-[11px] text-text-3">
-                  {a.rate.remaining} of {a.rate.limit} API points left
+                  {liveBudget(a.rate).remaining} of {a.rate.limit} API points left
                 </span>
+                <span className="text-[11px] text-text-4">{refillNote(a.rate)}</span>
               </div>
             )}
             <Switch
@@ -206,6 +208,22 @@ function Accounts() {
             >
               Sign out
             </Button>
+            {a.lastError && (
+              <div className="flex basis-full items-center gap-3 border-t border-line-1 pt-3">
+                <Icon name="warning" size={15} className="shrink-0 text-danger" />
+                <span className="min-w-0 flex-1 text-sm text-danger">{a.lastError}</span>
+                {a.signedOut && (
+                  <Button
+                    size="sm"
+                    tone="signal"
+                    icon="key"
+                    onClick={() => useUi.getState().open("signIn", a.id)}
+                  >
+                    Sign in again
+                  </Button>
+                )}
+              </div>
+            )}
           </li>
         ))}
       </ul>

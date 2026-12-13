@@ -229,6 +229,26 @@ impl Engine {
             .ok_or_else(|| ApiError::not_found("That item is no longer in the cache"))
     }
 
+    pub async fn upload_asset(
+        &self,
+        host: Option<String>,
+        full_name: String,
+        as_account: Option<AccountId>,
+        name: String,
+        bytes: Vec<u8>,
+    ) -> ApiResult<String> {
+        let host = host_name(host.as_deref());
+        let full = full_name.trim().to_string();
+        let (owner, repo) =
+            full.split_once('/').ok_or_else(|| ApiError::validation("Pick a repository first"))?;
+        let known = self.store.repo_by_name(host.clone(), owner.into(), repo.into()).await.map_err(err)?;
+        let (_, rt) = match known {
+            Some(id) => self.runtime_for_repo(id, as_account).await?,
+            None => self.runtime_for_host(&host).await?,
+        };
+        rt.client.upload_asset(&full, &name, bytes, &rt.cancel).await.map_err(err)
+    }
+
     pub async fn create_issue(&self, input: NewIssueInput) -> ApiResult<ItemSummary> {
         let title = input.title.trim();
         if title.is_empty() {

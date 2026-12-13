@@ -4,10 +4,10 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use tokio_util::sync::CancellationToken;
 use zis_github::{GhError, GithubClient, Host};
-use zis_model::{Account, AccountKind, ApiError, ApiResult, ErrorKind, OauthClient};
+use zis_model::{Account, AccountId, AccountKind, ApiError, ApiResult, ErrorKind, OauthClient};
 use zis_store::{NewAccount, Store};
 use zis_sync::Engine;
 
@@ -45,6 +45,11 @@ pub fn clean_client_id(raw: &str) -> ApiResult<String> {
             "That's a client secret. ZIssueSweep only needs the Client ID, the shorter code at the top of the page.",
         ));
     }
+    if id.starts_with("Iv") {
+        return Err(ApiError::validation(
+            "That's the Client ID of a GitHub App. ZIssueSweep needs an OAuth App, its Client ID starts with Ov.",
+        ));
+    }
     if !(16..=40).contains(&id.len()) || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '.') {
         return Err(ApiError::validation(
             "That doesn't look like a Client ID. Copy the code shown under Client ID on your OAuth App's page.",
@@ -64,9 +69,12 @@ pub fn gh_available() -> bool {
     cmd.status().map(|s| s.success()).unwrap_or(false)
 }
 
-pub fn gh_token(host: &str) -> ApiResult<String> {
+pub fn gh_token(host: &str, login: Option<&str>) -> ApiResult<String> {
     let mut cmd = std::process::Command::new("gh");
     cmd.args(["auth", "token", "--hostname", host]);
+    if let Some(login) = login {
+        cmd.args(["--user", login]);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -145,8 +153,42 @@ impl AppState {
             .await
             .map_err(ApiError::from)?;
         self.engine.attach(account.id, &h.name, &viewer.login, token);
+        self.engine.resume_outbox().await;
         self.engine.kick();
         Ok(account)
+    }
+
+    pub async fn renew_from_gh(&self, id: AccountId) -> bool {
+        let Ok(account) = self.store.account(id).await else { return false };
+        if account.kind != AccountKind::Gh || !account.enabled {
+            return false;
+        }
+        let Ok(secrets) = self.store.account_secrets().await else { return false };
+        let saved = secrets
+            .iter()
+            .find(|s| s.id == id)
+            .and_then(|s| self.vault.load(&s.secret_ref, s.storage))
+            .map(|t| t.expose_secret().to_string());
+        let (host, login) = (account.host.clone(), account.login.clone());
+        let found = tokio::task::spawn_blocking(move || {
+            gh_token(&host, Some(&login)).or_else(|_| gh_token(&host, None))
+        })
+        .await;
+        let Ok(Ok(token)) = found else { return false };
+        if saved.as_deref() == Some(token.as_str()) {
+            return false;
+        }
+        let client = GithubClient::new(
+            self.engine.http().clone(),
+            Host::new(&account.host),
+            SecretString::from(token.clone()),
+        );
+        match client.viewer(&CancellationToken::new()).await {
+            Ok(v) if v.login.eq_ignore_ascii_case(&account.login) => {
+                self.sign_in(&account.host, token, AccountKind::Gh).await.is_ok()
+            }
+            _ => false,
+        }
     }
 
     pub async fn attach_all(&self) {
@@ -177,6 +219,7 @@ mod tests {
         assert_eq!(clean_client_id("0123456789abcdef0123").unwrap(), "0123456789abcdef0123");
         let secret = clean_client_id("0123456789abcdef0123456789abcdef01234567").unwrap_err();
         assert!(secret.message.contains("client secret"));
+        assert!(clean_client_id("Iv23liAbCdEfGhIjKlMn").unwrap_err().message.contains("GitHub App"));
         assert!(clean_client_id("short").is_err());
         assert!(clean_client_id("https://github.com/settings/applications/1").is_err());
     }

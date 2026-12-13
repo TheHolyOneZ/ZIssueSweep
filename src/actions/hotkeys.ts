@@ -1,7 +1,7 @@
 import { useNav } from "@/app/nav";
 import { useUi } from "@/app/stores";
 import { type ActionScope, allActions, keysFor } from "./registry";
-import { canRun, currentCtx, run } from "./run";
+import { canRun, currentCtx, refusal, run } from "./run";
 
 function chord(e: KeyboardEvent): string | null {
   const k = e.key;
@@ -63,7 +63,8 @@ export function installHotkeys(): () => void {
     const candidates = allActions().filter((a) => scopes.has(a.scope) && (!field || a.allowInInput));
     const hit =
       candidates.find((a) => keysFor(a.id).includes(seq) && canRun(a.id, ctx)) ??
-      (prefix ? candidates.find((a) => keysFor(a.id).includes(c) && canRun(a.id, ctx)) : undefined);
+      (prefix ? candidates.find((a) => keysFor(a.id).includes(c) && canRun(a.id, ctx)) : undefined) ??
+      candidates.find((a) => keysFor(a.id).includes(seq) && refusal(a.id, ctx));
     if (prefixTimer) clearTimeout(prefixTimer);
     prefix = null;
     if (hit) {

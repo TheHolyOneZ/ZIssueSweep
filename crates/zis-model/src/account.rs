@@ -39,6 +39,7 @@ pub struct Account {
     pub enabled: bool,
     pub storage: TokenStorage,
     pub last_error: Option<String>,
+    pub signed_out: bool,
     pub rate: Option<RateBudget>,
     pub position: i64,
 }

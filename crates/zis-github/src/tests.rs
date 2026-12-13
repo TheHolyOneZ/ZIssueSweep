@@ -5,7 +5,7 @@ use serde_json::json;
 use tokio_util::sync::CancellationToken;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
-    matchers::{method, path},
+    matchers::{body_bytes, header, method, path, query_param},
 };
 
 use crate::*;
@@ -407,4 +407,94 @@ async fn template_issues_go_through_graphql_and_fall_back_when_unsupported() {
         c.create_issue_from_template("R1", "Crash", "Body", "Old host", &cancel).await.unwrap(),
         crate::TemplateCreate::Unsupported
     ));
+}
+
+fn png() -> Vec<u8> {
+    vec![0x89, b'P', b'N', b'G']
+}
+
+#[test]
+fn uploads_have_a_host_everywhere_but_on_enterprise_server() {
+    assert_eq!(Host::new("github.com").uploads.as_deref(), Some("https://uploads.github.com"));
+    assert_eq!(Host::new("acme.ghe.com").uploads.as_deref(), Some("https://uploads.acme.ghe.com"));
+    assert_eq!(Host::new("git.corp.example").uploads, None);
+}
+
+#[tokio::test]
+async fn images_upload_where_you_can_write() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/zbot"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "id": 4400000001u64, "permissions": { "push": true } })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/user-attachments/assets"))
+        .and(query_param("name", "shot one.png"))
+        .and(query_param("content_type", "image/png"))
+        .and(query_param("repository_id", "4400000001"))
+        .and(header("content-type", "application/octet-stream"))
+        .and(header("authorization", "Bearer t0ken"))
+        .and(body_bytes(png()))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .insert_header("x-ratelimit-remaining", "3")
+                .set_body_json(json!({ "url": "https://github.com/user-attachments/assets/abc" })),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    let c = client(&server, 5000);
+    let url = c.upload_asset("acme/zbot", "shot one.png", png(), &CancellationToken::new()).await.unwrap();
+    assert_eq!(url, "https://github.com/user-attachments/assets/abc");
+    assert_ne!(c.governor.budget().map(|b| b.remaining), Some(3));
+}
+
+#[tokio::test]
+async fn images_stay_home_without_write_access() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/upstream/lumen"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({ "id": 9, "permissions": { "push": false, "triage": true } })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST")).respond_with(ResponseTemplate::new(500)).expect(0).mount(&server).await;
+    let c = client(&server, 5000);
+    let cancel = CancellationToken::new();
+    let err = c.upload_asset("upstream/lumen", "shot.png", png(), &cancel).await.unwrap_err();
+    assert!(err.to_string().contains("write access to upstream/lumen"), "{err}");
+    let err = c.upload_asset("upstream/lumen", "log.txt", png(), &cancel).await.unwrap_err();
+    assert!(matches!(err, GhError::Validation(_)));
+    let err = c.upload_asset("upstream/lumen", "empty.png", vec![], &cancel).await.unwrap_err();
+    assert!(err.to_string().contains("empty"));
+    let big = vec![0; MAX_ASSET_BYTES + 1];
+    let err = c.upload_asset("upstream/lumen", "big.png", big, &cancel).await.unwrap_err();
+    assert!(err.to_string().contains("10 MB"));
+}
+
+#[tokio::test]
+async fn a_refused_upload_says_why() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/repos/acme/zbot"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(json!({ "id": 1, "permissions": { "push": true } })),
+        )
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(json!({ "message": "Not Found" })))
+        .mount(&server)
+        .await;
+    let err = client(&server, 5000)
+        .upload_asset("acme/zbot", "shot.png", png(), &CancellationToken::new())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("fine-grained tokens can't upload"), "{err}");
 }

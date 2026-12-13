@@ -163,6 +163,8 @@ define(
   {
     id: "session.close",
     title: "Close…",
+    needs: "close",
+    denied: "Only its author and maintainers can close it",
     group: "Session",
     icon: "issueClosed",
     keys: ["x"],
@@ -186,6 +188,8 @@ define(
   {
     id: "session.label",
     title: "Labels…",
+    needs: "triage",
+    denied: "Only maintainers can set labels",
     group: "Session",
     icon: "label",
     keys: ["l"],
@@ -260,21 +264,25 @@ function Keycap({
   label,
   icon,
   tone,
+  off,
 }: {
   action: string;
   label: string;
   icon: IconName;
   tone?: "signal" | "danger";
+  off?: boolean;
 }) {
   const key = primaryKey(action) ?? "";
   return (
     <button
       type="button"
       data-action={action}
+      aria-disabled={off || undefined}
       onClick={() => run(action)}
       onPointerEnter={(e) => playIcon(e.currentTarget.querySelector("svg"), icon)}
       className={cn(
         "chrome group/key flex h-[68px] w-[84px] flex-col items-center justify-center gap-1.5 rounded-md bg-raised shadow-[inset_0_0_0_1px_var(--line-2),inset_0_-3px_0_var(--sunken)] transition-[background-color,box-shadow,transform] duration-150 hover:-translate-y-px hover:shadow-[inset_0_0_0_1px_var(--line-3),inset_0_-3px_0_var(--sunken)] active:translate-y-px",
+        off && "opacity-45",
         tone === "signal" &&
           "bg-signal text-signal-ink shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)] hover:shadow-[inset_0_-3px_0_rgb(0_0_0/0.2),0_0_0_4px_var(--signal-soft)]",
       )}
@@ -552,8 +560,8 @@ function Deck() {
           <Keycap action="session.sweep" label="Sweep" icon="sweep" tone="signal" />
           <Keycap action="session.reply" label="Reply" icon="reply" />
           <Keycap action="session.snooze" label="Snooze" icon="snooze" />
-          <Keycap action="session.label" label="Label" icon="label" />
-          <Keycap action="session.close" label="Close" icon="issueClosed" />
+          <Keycap action="session.label" label="Label" icon="label" off={!item.can.triage} />
+          <Keycap action="session.close" label="Close" icon="issueClosed" off={!item.can.close} />
           <Keycap action="session.skip" label="Skip" icon="chevronRight" />
           <Keycap action="session.undo" label="Undo" icon="undo" />
         </div>

@@ -19,6 +19,7 @@ pub struct Host {
     pub api: String,
     pub graphql: String,
     pub web: String,
+    pub uploads: Option<String>,
 }
 
 impl Host {
@@ -32,6 +33,7 @@ impl Host {
                 api: "https://api.github.com".into(),
                 graphql: "https://api.github.com/graphql".into(),
                 web: "https://github.com".into(),
+                uploads: Some("https://uploads.github.com".into()),
             }
         } else if let Some(sub) = name.strip_suffix(".ghe.com") {
             let sub = sub.trim_start_matches("api.");
@@ -40,6 +42,7 @@ impl Host {
                 api: format!("https://api.{sub}.ghe.com"),
                 graphql: format!("https://api.{sub}.ghe.com/graphql"),
                 web: format!("https://{sub}.ghe.com"),
+                uploads: Some(format!("https://uploads.{sub}.ghe.com")),
             }
         } else {
             Host {
@@ -47,12 +50,19 @@ impl Host {
                 api: format!("https://{name}/api/v3"),
                 graphql: format!("https://{name}/api/graphql"),
                 web: format!("https://{name}"),
+                uploads: None,
             }
         }
     }
 
     pub fn custom(name: &str, api: &str, graphql: &str, web: &str) -> Self {
-        Host { name: name.into(), api: api.into(), graphql: graphql.into(), web: web.into() }
+        Host {
+            name: name.into(),
+            api: api.into(),
+            graphql: graphql.into(),
+            web: web.into(),
+            uploads: Some(api.into()),
+        }
     }
 
     pub fn is_dotcom(&self) -> bool {
@@ -433,6 +443,39 @@ impl GithubClient {
             Some(d) if resp.errors.is_empty() || !query.trim_start().starts_with("mutation") => Ok(d),
             _ => Err(GhError::GraphQl(resp.errors)),
         }
+    }
+
+    pub(crate) async fn upload<T: DeserializeOwned>(
+        &self,
+        url: reqwest::Url,
+        bytes: Vec<u8>,
+        timeout: Duration,
+        cancel: &CancellationToken,
+    ) -> GhResult<T> {
+        let req = self
+            .apply_headers(self.http.post(url))
+            .header("Accept", "application/vnd.github+json")
+            .header("Content-Type", "application/octet-stream")
+            .timeout(timeout)
+            .body(bytes);
+        let resp = tokio::select! {
+            _ = cancel.cancelled() => return Err(GhError::Cancelled),
+            r = req.send() => r,
+        }
+        .map_err(|e| {
+            if e.is_timeout() {
+                GhError::Timeout { maybe_applied: false }
+            } else {
+                GhError::Network(e.to_string())
+            }
+        })?;
+        let status = resp.status();
+        let headers = resp.headers().clone();
+        let text = resp.text().await.map_err(|e| GhError::Network(e.to_string()))?;
+        if !status.is_success() {
+            return Err(self.classify(status, &headers, &text).await);
+        }
+        serde_json::from_str(&text).map_err(|e| GhError::Decode(e.to_string()))
     }
 
     pub async fn rest<T: DeserializeOwned>(

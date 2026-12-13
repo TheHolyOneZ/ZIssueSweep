@@ -1,5 +1,7 @@
 import { SECTIONS, type Section, useNav } from "@/app/nav";
+import { draftKey, useDrafts, useUi } from "@/app/stores";
 import type { SyncState } from "@/bindings";
+import { stripReplyMarker } from "@/lib/reply";
 import { queryClient } from "./client";
 import { events } from "./ipc";
 import { qk } from "./keys";
@@ -20,6 +22,7 @@ const DOMAIN_KEYS: Record<string, readonly unknown[][]> = {
 function openTarget(itemId: number | null, section: string | null) {
   const nav = useNav.getState();
   if (itemId != null) nav.go({ section: "inbox", lens: "all", q: "", view: null, item: itemId });
+  else if (section === "accounts") nav.go({ section: "settings", tab: "accounts" });
   else if (section && (SECTIONS as readonly string[]).includes(section))
     nav.go({ section: section as Section });
 }
@@ -69,10 +72,20 @@ export async function startLive(): Promise<() => void> {
     events.opEvent.listen(({ payload }) => {
       void queryClient.invalidateQueries({ queryKey: qk.ops() });
       if (payload.op.state === "failed") {
+        const lost = payload.op.lostText;
+        const itemId = payload.op.itemIds[0];
+        if (lost && itemId != null) useDrafts.getState().giveBack(draftKey(itemId), stripReplyMarker(lost));
         useToasts.getState().push({
-          title: "GitHub rejected a change",
-          detail: payload.op.error ?? "The change was rolled back.",
+          title: lost ? "GitHub didn't take your comment" : "GitHub rejected a change",
+          detail: [
+            payload.op.error ?? (lost ? null : "The change was rolled back."),
+            lost ? "Your text is back in the reply box." : null,
+          ]
+            .filter(Boolean)
+            .join(" "),
           tone: "danger",
+          ms: lost ? 12000 : undefined,
+          action: lost && itemId != null ? { label: "Open", run: () => openTarget(itemId, null) } : undefined,
         });
         invalidateLists(0);
         for (const id of payload.op.itemIds) void queryClient.invalidateQueries({ queryKey: qk.detail(id) });
@@ -92,12 +105,12 @@ export async function startLive(): Promise<() => void> {
       void queryClient.invalidateQueries({ queryKey: qk.accounts() });
       useToasts.getState().push({
         title: `GitHub signed ${payload.login} out`,
-        detail: "Sign in again from Settings to keep sweeping this account.",
+        detail: "Sign in again to keep sweeping this account. Everything it swept is still here.",
         tone: "danger",
         ms: 12000,
         action: {
-          label: "Open accounts",
-          run: () => useNav.getState().go({ section: "settings", tab: "accounts" }),
+          label: "Sign in again",
+          run: () => useUi.getState().open("signIn", payload.accountId),
         },
       });
     }),

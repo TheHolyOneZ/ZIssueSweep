@@ -30,7 +30,7 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - Sweeps on an interval you pick and sends a system notification when someone replies, a new issue or pull request opens, a review is requested or submitted, checks fail or you're assigned. Clicking it opens that item. While you're looking at the window, the same news shows as a notice in its corner. It keeps an unread count in the tray and comes forward from anywhere with a global shortcut.
 - Repositories you only report to or contribute to bring in just your threads: what you opened, commented on, were mentioned or assigned in, or follow. One GitHub search per sweep finds them, so a big project you filed one bug on doesn't flood your lists. Switch a repository to everything in Repositories, or all of them in Settings → Sweeping.
 - Issues you open or comment on in any other repository come in too, even when ZIssueSweep never found that repository, and so do issues you subscribed to on GitHub once there's activity (Settings → Sweeping → Your threads anywhere; subscriptions need a token that can read notifications).
-- Several GitHub accounts at once, including GitHub Enterprise. A repository two accounts can see is swept once, by the account with the most access, and the issue header lets you pick which account makes a change. API budgets are split and shown per account.
+- Several GitHub accounts at once, including GitHub Enterprise. A repository two accounts can see is swept once, by the account with the most access, and the issue header lets you pick which account makes a change. API budgets are split and shown per account, with the time they fill up again.
 
 **Triage**
 - **Open issues** comes first: every open issue with a repository's issues kept together, in the order you pick in Plan, ready to plan, assign, reply or close.
@@ -57,10 +57,12 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 
 **Issues**
 - Bodies and comments rendered like GitHub, reactions, threaded quote replies, edit and delete your own comments.
-- A composer with Markdown preview, `@` mentions, `:emoji:`, and `;` for saved replies. Drafts survive restarts.
+- A composer with Markdown preview, `@` mentions, `:emoji:`, and `;` for saved replies. Drafts survive restarts, and a comment GitHub refuses comes back into the reply box.
+- Images and videos in replies, new issues, reviews and edited comments: paste, drop or pick them, up to 10 MB each. GitHub accepts them from apps only where you have write access (and not on GitHub Enterprise Server or with fine-grained tokens). Everywhere else **Finish on GitHub** opens the issue in your browser with your text copied.
+- What you can change follows your access on GitHub. In a project you only report to, labels, assignees and milestones are shown but not offered, and you can close the issues you opened.
 - Labels (with create in place), assignees, milestones, close as completed / not planned / duplicate, reopen, rename. Add and remove sub-issues, and set issue types, where your GitHub supports them.
 - Images open full size in place; links to other issues and pull requests open inside the app when they're in your cache.
-- **New issue** (`N`) works on any repository: search GitHub or paste a link, fill in the maintainers' template or issue form (GitHub adds the template's labels, like on the website), and see similar issues while you type the title, so you can follow one instead of filing a duplicate. **Finish on GitHub** opens GitHub's own form with everything filled in, for when you need to attach screenshots. Drafts are kept if you close the dialog.
+- **New issue** (`N`) works on any repository: search GitHub or paste a link, fill in the maintainers' template or issue form (GitHub adds the template's labels, like on the website), and see similar issues while you type the title, so you can follow one instead of filing a duplicate. **Finish on GitHub** opens GitHub's own form with everything filled in, for attaching screenshots where you don't have write access. Drafts are kept if you close the dialog.
 - **Follow** any issue or pull request from its menu, or paste a link with "Follow an issue by link" in the command palette. Followed threads are swept with your own.
 - **Needs reply** and the **Your turn** filter include your own issues once someone else has answered.
 
@@ -128,6 +130,8 @@ On first launch ZIssueSweep asks how to sign in, and walks you through each way 
 For GitHub Enterprise, choose "GitHub Enterprise?" and enter your server's host.
 
 Tokens are stored in your system keychain (Keychain on macOS, Credential Manager on Windows, Secret Service on Linux). Without a keychain they go into a file only your user can read, encrypted with DPAPI on Windows. Settings shows which one is in use. Requests go straight from the app to GitHub.
+
+If GitHub rejects a token later, for example because you revoked it, the account gets a **Sign in again** button. Your lists, plans, notes and drafts stay, and the next sweep continues where the last one stopped. With the GitHub CLI, ZIssueSweep picks up a changed token on its own.
 
 ### 3. Sweep
 
@@ -205,7 +209,7 @@ src                React interface, design system, motion, mock backend
 - **Your threads.** Repositories you don't maintain skip the probe. One `involves:` search per sweep picks up whatever changed in threads you're part of, anywhere on GitHub.
 - **Reconcile.** Every six hours the open set of each repository is compared with the cache, which catches closed, transferred and deleted items.
 - **Rate limits.** Every request reports its cost, and each kind of work stops at its own floor: loading history pauses at half the hourly budget, regular sweeps at a tenth, and your own clicks can use all of it. Secondary limits back off.
-- **The outbox.** Every change is applied locally at once and saved with its inverse. It reaches GitHub when the undo window closes. Changes that can't be safely repeated, like posting a comment, are never retried blindly; after a timeout the app checks whether GitHub applied them.
+- **The outbox.** Every change is applied locally at once and saved with its inverse. It reaches GitHub when the undo window closes. Changes that can't be safely repeated, like posting a comment, are never retried blindly; after a timeout the app checks whether GitHub applied them. If you quit inside the undo window, they are sent the next time the app starts.
 - **Storage.** A local SQLite database in your app data directory. Nothing is sent anywhere except to GitHub.
 
 ## Development

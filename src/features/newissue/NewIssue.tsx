@@ -10,8 +10,10 @@ import { qk } from "@/data/keys";
 import { findSummary } from "@/data/patch";
 import { toast } from "@/data/toasts";
 import { hueFromName } from "@/features/inbox/Sidebar";
+import { type AttachTarget, pendingTokens } from "@/features/item/attach";
 import { Markdown } from "@/features/item/Markdown";
 import { openExternal } from "@/features/item/ops";
+import { AttachArea, useAttach } from "@/features/item/useAttach";
 import { Icon } from "@/icons/Icon";
 import { hueVars, labelVars } from "@/lib/color";
 import { ago } from "@/lib/time";
@@ -54,6 +56,7 @@ interface Draft {
 const DRAFT_KEY = "new-issue";
 const BLANK = "__blank__";
 const TRIAGE: Permission[] = ["triage", "write", "maintain", "admin"];
+const WRITE: Permission[] = ["write", "maintain", "admin"];
 
 const fromRepo = (r: Repo): Target => ({
   host: r.host,
@@ -386,11 +389,15 @@ function FormFields({
   values,
   setValue,
   errors,
+  attachTo,
+  onBrowser,
 }: {
   template: IssueTemplate;
   values: FormValues;
   setValue: (id: string, v: FieldValue) => void;
   errors: Set<string>;
+  attachTo: AttachTarget | null;
+  onBrowser: () => void;
 }) {
   return (
     <div className="flex flex-col gap-5">
@@ -422,21 +429,31 @@ function FormFields({
               />
             </Field>
           );
+        if (f.kind === "textarea" && !f.render)
+          return (
+            <Field key={f.id} label={label} hint={hint} error={err}>
+              <AttachArea
+                data-form-field={f.id}
+                rows={4}
+                value={(values[f.id] as string) ?? ""}
+                placeholder={f.placeholder ?? undefined}
+                onChange={(v) => setValue(f.id, v)}
+                target={attachTo}
+                onBrowser={onBrowser}
+                className={cn(err && "shadow-[inset_0_0_0_1px_var(--danger)]")}
+              />
+            </Field>
+          );
         if (f.kind === "textarea")
           return (
             <Field key={f.id} label={label} hint={hint} error={err}>
               <TextArea
                 data-form-field={f.id}
-                rows={f.render ? 5 : 4}
+                rows={5}
                 value={(values[f.id] as string) ?? ""}
-                placeholder={
-                  f.placeholder ?? (f.render ? "Paste it here. It's wrapped as code for you." : undefined)
-                }
+                placeholder={f.placeholder ?? "Paste it here. It's wrapped as code for you."}
                 onChange={(e) => setValue(f.id, e.target.value)}
-                className={cn(
-                  f.render && "mono text-[12px]",
-                  err && "shadow-[inset_0_0_0_1px_var(--danger)]",
-                )}
+                className={cn("mono text-[12px]", err && "shadow-[inset_0_0_0_1px_var(--danger)]")}
               />
             </Field>
           );
@@ -535,12 +552,17 @@ function Description({
   body,
   setBody,
   repoId,
+  attachTo,
+  onBrowser,
 }: {
   body: string;
   setBody: (v: string) => void;
   repoId: number | null;
+  attachTo: AttachTarget | null;
+  onBrowser: () => void;
 }) {
   const [mode, setMode] = useState<"write" | "preview">("write");
+  const attach = useAttach({ value: body, onChange: setBody, target: attachTo, onBrowser });
   const { data: html, isFetching } = useMarkdown(body, repoId, mode === "preview");
   return (
     <div className="flex flex-col gap-1.5">
@@ -558,11 +580,14 @@ function Description({
         />
       </div>
       {mode === "write" ? (
-        <TextArea
+        <AttachArea
           aria-label="Description"
           rows={9}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={setBody}
+          target={attachTo}
+          onBrowser={onBrowser}
+          attach={attach}
           placeholder="What happened, what you expected, and the steps to get there"
         />
       ) : (
@@ -578,10 +603,13 @@ function Description({
           )}
         </div>
       )}
-      <span className="text-xs text-text-3">
-        Markdown works like on GitHub. Screenshots and files can only be attached on GitHub, so use Finish on
-        GitHub for those.
-      </span>
+      {!attach.refused && (
+        <span className="text-xs text-text-3">
+          {attachTo && !attachTo.write
+            ? "Markdown works like on GitHub. GitHub only takes screenshots from apps where you have write access, so use Finish on GitHub for those."
+            : "Markdown works like on GitHub. Paste or drop screenshots to add them."}
+        </span>
+      )}
     </div>
   );
 }
@@ -707,7 +735,16 @@ function Body() {
 
   const form = isForm(chosen) ? chosen : null;
   const finalBody = form ? formBody(form, values) : body;
-  const ready = !!target && !!title.trim() && title.trim() !== chosen?.title?.trim();
+  const ready =
+    !!target &&
+    !!title.trim() &&
+    title.trim() !== chosen?.title?.trim() &&
+    pendingTokens(finalBody).length === 0;
+  const attachTo: AttachTarget | null = target && {
+    host: target.host,
+    fullName: target.fullName,
+    write: WRITE.includes(target.permission ?? "read"),
+  };
 
   const submit = async () => {
     if (!target || !ready || busy) return;
@@ -805,7 +842,7 @@ function Body() {
         }
       }}
     >
-      <div className="flex flex-col gap-5 px-5 pb-5">
+      <div className="flex flex-col gap-5 px-5 pt-1 pb-5">
         <div className="flex flex-col gap-2">
           <RepoPicker target={target} onPick={pickTarget} host={host} />
           {target && !canTriage && (
@@ -884,9 +921,22 @@ function Body() {
         </div>
 
         {form ? (
-          <FormFields template={form} values={values} setValue={setValue} errors={errors} />
+          <FormFields
+            template={form}
+            values={values}
+            setValue={setValue}
+            errors={errors}
+            attachTo={attachTo}
+            onBrowser={finishOnGitHub}
+          />
         ) : (
-          <Description body={body} setBody={setBody} repoId={target?.repoId ?? null} />
+          <Description
+            body={body}
+            setBody={setBody}
+            repoId={target?.repoId ?? null}
+            attachTo={attachTo}
+            onBrowser={finishOnGitHub}
+          />
         )}
 
         {canTriage && !!repoLabels?.length && (

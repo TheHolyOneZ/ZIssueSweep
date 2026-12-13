@@ -657,6 +657,26 @@ impl Store {
         .await
     }
 
+    pub async fn op_wait(&self, id: String, error: String, retry_at: i64) -> StoreResult<()> {
+        self.write(ChangeReason::Op, move |ctx| {
+            ctx.tx.execute(
+                "UPDATE outbox SET state='retry', last_error=?2, next_attempt_at=?3 WHERE id=?1",
+                params![id, error, retry_at],
+            )?;
+            ctx.dirty(Domain::Outbox);
+            Ok(())
+        })
+        .await
+    }
+
+    pub async fn retry_waiting_ops(&self) -> StoreResult<()> {
+        self.raw_write(|c| {
+            c.execute("UPDATE outbox SET next_attempt_at=NULL WHERE state='retry'", [])?;
+            Ok(())
+        })
+        .await
+    }
+
     pub async fn finish_op(&self, id: String, ok: bool, error: Option<String>) -> StoreResult<Option<OpRow>> {
         self.write(ChangeReason::Op, move |ctx| {
             let row = load_op(ctx, &id)?;
@@ -707,6 +727,7 @@ impl Store {
                         state: op.state,
                         item_ids: item_ids(&op.action),
                         error: op.last_error,
+                        lost_text: None,
                         undo_until: op.undo_until,
                         created_at: op.created_at,
                     });

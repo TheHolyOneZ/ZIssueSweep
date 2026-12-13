@@ -1,14 +1,17 @@
 use std::{sync::Arc, time::Duration};
 
 use zis_github::GhError;
-use zis_model::{Action, ItemId, ItemKind, OpState, OpStatus};
+use zis_model::{Action, ErrorKind, ItemId, ItemKind, OpState, OpStatus, RepoId};
 use zis_store::OpRow;
 
 use crate::engine::{Engine, EngineEvent, ItemNode};
 
+const SIGNED_OUT_RETRY_MS: i64 = 5 * 60_000;
+
 enum Outcome {
     Done,
     Retry(GhError),
+    SignedOut,
     Verify,
     Failed(String),
 }
@@ -19,7 +22,7 @@ fn classify(e: GhError, idempotent: bool) -> Outcome {
         e if e.retryable() || matches!(e, GhError::Deferred { .. } | GhError::Timeout { .. }) => {
             Outcome::Retry(e)
         }
-        GhError::Unauthorized => Outcome::Retry(GhError::Unauthorized),
+        GhError::Unauthorized => Outcome::SignedOut,
         e => Outcome::Failed(e.to_string()),
     }
 }
@@ -45,13 +48,31 @@ impl Engine {
         }
     }
 
+    pub async fn resume_outbox(&self) {
+        let _ = self.store.retry_waiting_ops().await;
+        self.outbox_wake.notify_one();
+    }
+
+    async fn waits_for_sign_in(&self, repo: RepoId) -> bool {
+        let Ok(target) = self.store.repo_target(repo).await else { return false };
+        self.store
+            .accounts()
+            .await
+            .is_ok_and(|all| all.iter().any(|a| a.enabled && a.signed_out && a.host == target.host))
+    }
+
     fn emit_op(&self, op: &OpRow, state: OpState, error: Option<String>) {
+        let lost_text = match (&op.action, state) {
+            (Action::Comment { body, .. }, OpState::Failed) => Some(body.clone()),
+            _ => None,
+        };
         self.emit(EngineEvent::Op(OpStatus {
             op_id: op.id.clone(),
             kind: op.kind,
             state,
             item_ids: op.item_id.into_iter().collect(),
             error,
+            lost_text,
             undo_until: op.undo_until,
             created_at: op.created_at,
         }));
@@ -82,6 +103,13 @@ impl Engine {
                 let at = e.retry_at().unwrap_or(zis_store::now_ms() + backoff.min(600_000));
                 let _ = self.store.op_state(op.id.clone(), "retry", Some(e.to_string()), Some(at)).await;
                 self.emit_op(&op, OpState::Pending, Some(e.to_string()));
+            }
+            Outcome::SignedOut => {
+                let msg = "Waiting for you to sign in to GitHub again".to_string();
+                let at = zis_store::now_ms() + SIGNED_OUT_RETRY_MS;
+                let _ = self.store.op_wait(op.id.clone(), msg.clone(), at).await;
+                self.kick();
+                self.emit_op(&op, OpState::Pending, Some(msg));
             }
             Outcome::Verify => {
                 let _ = self
@@ -125,6 +153,9 @@ impl Engine {
         let Some(first) = nodes.first() else { return Outcome::Failed("Nothing to change".into()) };
         let (_, rt) = match self.runtime_for_repo(first.repo_id, op.account_id).await {
             Ok(x) => x,
+            Err(e) if e.kind == ErrorKind::NoAccount && self.waits_for_sign_in(first.repo_id).await => {
+                return Outcome::SignedOut;
+            }
             Err(e) => return Outcome::Failed(e.message),
         };
         let c = &rt.client;

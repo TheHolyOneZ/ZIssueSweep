@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{AccountId, Actor, IssueTypeRef, ItemId, Label, Millis, RepoId};
+use crate::{AccountId, Actor, IssueTypeRef, ItemId, Label, Millis, Permission, RepoId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -260,6 +260,28 @@ pub struct ItemRef {
     pub url: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemAccess {
+    pub comment: bool,
+    pub triage: bool,
+    pub write: bool,
+    pub close: bool,
+}
+
+impl ItemAccess {
+    pub fn new(permission: Option<Permission>, author: bool, locked: bool, archived: bool) -> Self {
+        let triage = !archived && permission.is_none_or(Permission::can_triage);
+        let write = !archived && permission.is_none_or(Permission::can_write);
+        ItemAccess {
+            comment: !archived && (!locked || write),
+            triage,
+            write,
+            close: triage || (author && !archived),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemSummary {
@@ -294,6 +316,7 @@ pub struct ItemSummary {
     pub mentioned: bool,
     pub following: bool,
     pub locked: bool,
+    pub can: ItemAccess,
     pub pr: Option<PrSummary>,
     pub parent: Option<ItemRef>,
     pub sub_issues: Option<SubIssueProgress>,

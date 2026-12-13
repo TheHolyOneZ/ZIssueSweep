@@ -3,6 +3,7 @@ import { installHotkeys } from "@/actions/hotkeys";
 import { setOverrides } from "@/actions/registry";
 import { useAccounts, useSettings } from "@/data/hooks";
 import { startLive } from "@/data/live";
+import { SignInAgain } from "@/features/accounts/SignInAgain";
 import { ActivityScreen } from "@/features/activity/Activity";
 import { BoardScreen } from "@/features/board/Board";
 import { InboxScreen } from "@/features/inbox/InboxScreen";
@@ -152,6 +153,7 @@ export function App() {
         <Shortcuts />
         <NewIssue />
         <FollowLink />
+        <SignInAgain />
         <AutoPlan />
         <RecipeEditor />
         <ItemPickers />

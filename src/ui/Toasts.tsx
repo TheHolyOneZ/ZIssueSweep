@@ -68,7 +68,7 @@ function ToastRow({ t }: { t: Toast }) {
       />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-[600] text-text-1">{t.title}</div>
-        {t.detail && <div className="truncate text-xs text-text-3">{t.detail}</div>}
+        {t.detail && <div className="line-clamp-3 text-xs text-text-3">{t.detail}</div>}
       </div>
       {t.undoToken && (
         <Button

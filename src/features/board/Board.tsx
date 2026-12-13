@@ -74,6 +74,14 @@ function Card({ item, open, onOpen }: { item: ItemSummary; open: boolean; onOpen
 async function moveCard(board: Board, item: ItemSummary, from: string, to: string) {
   if (from === to) return true;
   const g = board.group;
+  const closing = g.by === "state";
+  if (!(closing ? item.can.close : item.can.triage)) {
+    toast.info(
+      closing ? "Only its author and maintainers can do that" : "Only maintainers can change that",
+      `You don't have the access for it in ${item.repoFullName}.`,
+    );
+    return false;
+  }
   const val = (key: string) => key.slice(key.indexOf(":") + 1);
   if (g.by === "labels") {
     const remove = from === "none" ? [] : [val(from)];

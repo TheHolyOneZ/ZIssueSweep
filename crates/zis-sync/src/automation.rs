@@ -1,9 +1,12 @@
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 use tokio::sync::broadcast::error::RecvError;
 use zis_model::{
-    Action, Change, ChangeKind, ChangeReason, ItemId, ItemKind, Lens, QueryCtx, RuleAction, RuleTrigger,
-    Scope,
+    Action, Change, ChangeKind, ChangeReason, ItemAccess, ItemId, ItemKind, Lens, QueryCtx, RuleAction,
+    RuleTrigger, Scope,
 };
 use zis_store::{ChangeSet, Submit};
 
@@ -38,7 +41,7 @@ impl Engine {
         }
     }
 
-    async fn apply_rules(&self, set: &ChangeSet) {
+    pub(crate) async fn apply_rules(&self, set: &ChangeSet) {
         let Ok(rules) = self.store.rules().await else { return };
         let new_items: BTreeSet<ItemId> =
             set.changes.iter().filter(|c| c.kind == ChangeKind::NewItem).map(|c| c.item_id).collect();
@@ -68,6 +71,15 @@ impl Engine {
                 });
                 continue;
             }
+            let access: HashMap<ItemId, ItemAccess> = if remote {
+                let items = self.store.summaries(ids.clone()).await.unwrap_or_default();
+                items.into_iter().map(|i| (i.id, i.can)).collect()
+            } else {
+                HashMap::new()
+            };
+            let allowed = |check: fn(&ItemAccess) -> bool| -> Vec<ItemId> {
+                ids.iter().copied().filter(|id| access.get(id).is_some_and(check)).collect()
+            };
             for action in &rule.actions {
                 let act = match action {
                     RuleAction::MarkRead => Some(Action::MarkRead { ids: ids.clone() }),
@@ -75,13 +87,19 @@ impl Engine {
                         ids: ids.clone(),
                         until: zis_store::now_ms() + hours * 3_600_000,
                     }),
-                    RuleAction::AddLabel { name } => {
-                        Some(Action::Labels { ids: ids.clone(), add: vec![name.clone()], remove: vec![] })
+                    RuleAction::AddLabel { name } => Some(Action::Labels {
+                        ids: allowed(|c| c.triage),
+                        add: vec![name.clone()],
+                        remove: vec![],
+                    }),
+                    RuleAction::Assign { login } => Some(Action::Assignees {
+                        ids: allowed(|c| c.triage),
+                        add: vec![login.clone()],
+                        remove: vec![],
+                    }),
+                    RuleAction::Close { reason } => {
+                        Some(Action::Close { ids: allowed(|c| c.close), reason: *reason })
                     }
-                    RuleAction::Assign { login } => {
-                        Some(Action::Assignees { ids: ids.clone(), add: vec![login.clone()], remove: vec![] })
-                    }
-                    RuleAction::Close { reason } => Some(Action::Close { ids: ids.clone(), reason: *reason }),
                     RuleAction::Plan { in_days, hide } => Some(Action::PlanDay {
                         ids: ids.clone(),
                         day: Some(zis_store::add_days(
@@ -105,7 +123,7 @@ impl Engine {
                     }
                     RuleAction::MuteRepo => None,
                 };
-                if let Some(act) = act {
+                if let Some(act) = act.filter(|a| !crate::outbox::affected(a).is_empty()) {
                     let undo_ms = if act.is_local() { 0 } else { 30_000 };
                     if self.store.submit(Submit { action: act, account: None, undo_ms }).await.is_ok() {
                         self.outbox_wake.notify_one();
