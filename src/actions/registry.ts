@@ -21,11 +21,16 @@ export interface ActionDef {
   when?: (c: Ctx) => boolean;
   needs?: keyof ItemAccess;
   denied?: string;
+  deniedDetail?: string;
   run: (c: Ctx) => unknown;
   hidden?: boolean;
   allowInInput?: boolean;
   keywords?: string;
 }
+
+export const REOPEN_DENIED = "You can't reopen this one";
+export const REOPEN_DETAIL =
+  "GitHub lets maintainers reopen issues. Authors can only reopen what they closed themselves.";
 
 const registry = new Map<string, ActionDef>();
 let overrides: Record<string, string> = {};

@@ -15,8 +15,13 @@ use zis_model::{AccountId, ApiError, Change, ChangeReason, ItemId, Millis, RepoI
 
 use crate::now_ms;
 
-const MIGRATIONS: &[&str] =
-    &[include_str!("schema.sql"), include_str!("plan.sql"), include_str!("reporter.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("schema.sql"),
+    include_str!("plan.sql"),
+    include_str!("reporter.sql"),
+    include_str!("access.sql"),
+    include_str!("own_comments.sql"),
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum StoreError {

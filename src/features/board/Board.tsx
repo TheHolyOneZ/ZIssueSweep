@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { REOPEN_DENIED, REOPEN_DETAIL } from "@/actions/registry";
 import { go, useRoute } from "@/app/nav";
 import { useSelection } from "@/app/stores";
 import type { Board, BoardData, BoardGroup, ItemSummary } from "@/bindings";
@@ -75,10 +76,15 @@ async function moveCard(board: Board, item: ItemSummary, from: string, to: strin
   if (from === to) return true;
   const g = board.group;
   const closing = g.by === "state";
-  if (!(closing ? item.can.close : item.can.triage)) {
+  const reopening = closing && to === "state:open";
+  if (!(closing ? (reopening ? item.can.reopen : item.can.close) : item.can.triage)) {
     toast.info(
-      closing ? "Only its author and maintainers can do that" : "Only maintainers can change that",
-      `You don't have the access for it in ${item.repoFullName}.`,
+      reopening
+        ? REOPEN_DENIED
+        : closing
+          ? "Only its author and maintainers can do that"
+          : "Only maintainers can change that",
+      reopening ? REOPEN_DETAIL : `You don't have the access for it in ${item.repoFullName}.`,
     );
     return false;
   }

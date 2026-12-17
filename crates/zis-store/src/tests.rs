@@ -59,6 +59,8 @@ fn item(number: i64, updated: i64) -> RemoteItem {
         last_comments: Vec::new(),
         viewer_can_update: true,
         viewer_did_author: false,
+        viewer_can_close: None,
+        viewer_can_reopen: None,
         pr: None,
     }
 }
@@ -823,7 +825,10 @@ async fn items_know_what_you_may_change() {
 fn archived_repositories_take_no_changes() {
     use zis_model::{ItemAccess, Permission};
     let archived = ItemAccess::new(Some(Permission::Admin), true, false, true);
-    assert_eq!(archived, ItemAccess { comment: false, triage: false, write: false, close: false });
+    assert_eq!(
+        archived,
+        ItemAccess { comment: false, triage: false, write: false, close: false, reopen: false }
+    );
     let unknown = ItemAccess::new(None, false, false, false);
     assert!(unknown.triage && unknown.write && unknown.close, "GitHub decides when access isn't known");
     let locked = ItemAccess::new(Some(Permission::Write), false, true, false);
@@ -851,4 +856,130 @@ async fn a_comment_in_its_undo_window_survives_a_restart() {
     let due = store.due_ops(10).await.unwrap();
     assert_eq!(due.len(), 1);
     assert!(matches!(&due[0].action, Action::Comment { body, .. } if body == "On it"));
+}
+
+#[tokio::test]
+async fn your_own_comment_from_elsewhere_doesnt_come_back_unread() {
+    let (_d, store, account, repo) = setup().await;
+    let now = now_ms();
+    store
+        .apply_items(account, 0, repo, vec![by(item(5, now - 5000), "me")], ApplyMode::Import { cutoff: now })
+        .await
+        .unwrap();
+    let mut rx = store.subscribe();
+    let report = store
+        .apply_items(account, 0, repo, vec![answered(by(item(5, now), "me"), "me")], ApplyMode::Incremental)
+        .await
+        .unwrap();
+    assert_eq!(report.new_comments, 0);
+    let set = rx.recv().await.unwrap();
+    assert!(!set.changes.iter().any(|c| c.kind == ChangeKind::NewComment));
+    let summary = store.summaries(report.touched.clone()).await.unwrap().pop().unwrap();
+    assert_eq!(summary.unread, UnreadKind::None, "your own comment isn't news to you");
+    assert_eq!(summary.new_comments, 0);
+    assert_eq!(store.inbox_count().await.unwrap(), 0);
+
+    let mut theirs = answered(by(item(5, now + 1000), "me"), "helper");
+    theirs.comment_count = 2;
+    store.apply_items(account, 0, repo, vec![theirs], ApplyMode::Incremental).await.unwrap();
+    let summary = store.summaries(report.touched.clone()).await.unwrap().pop().unwrap();
+    assert_eq!(summary.unread, UnreadKind::Comments);
+    assert_eq!(summary.new_comments, 1);
+
+    let mut reply = answered(by(item(5, now + 2000), "me"), "me");
+    reply.comment_count = 3;
+    store.apply_items(account, 0, repo, vec![reply], ApplyMode::Incremental).await.unwrap();
+    let summary = store.summaries(report.touched).await.unwrap().pop().unwrap();
+    assert_eq!(summary.unread, UnreadKind::None, "answering on GitHub reads the thread, like GitHub does");
+}
+
+#[tokio::test]
+async fn updating_clears_unread_left_by_your_own_comments() {
+    let (dir, store, account, repo) = setup().await;
+    let now = now_ms();
+    store
+        .apply_items(account, 0, repo, vec![by(item(5, now - 5000), "me")], ApplyMode::Import { cutoff: now })
+        .await
+        .unwrap();
+    store
+        .apply_items(account, 0, repo, vec![answered(by(item(5, now), "me"), "me")], ApplyMode::Incremental)
+        .await
+        .unwrap();
+    drop(store);
+    let path = dir.path().join("zis.db");
+    {
+        let c = rusqlite::Connection::open(&path).unwrap();
+        c.execute("UPDATE items SET seen_comment_count = 0, unread_kind = 2", []).unwrap();
+        c.pragma_update(None, "user_version", 4).unwrap();
+    }
+    let store = Store::open(&path).unwrap();
+    assert_eq!(store.inbox_count().await.unwrap(), 0);
+    let _ = account;
+}
+
+#[tokio::test]
+async fn reopening_follows_what_github_allows() {
+    let (_d, store, account, own) = setup().await;
+    let lumen = with_outside(&store, account).await;
+    let now = now_ms();
+    let closed = |n: i64, reopen: Option<bool>| {
+        let mut it = by(item(n, now), "me");
+        it.state = ItemState::Closed;
+        it.closed_at = Some(now);
+        it.viewer_can_close = Some(false);
+        it.viewer_can_reopen = reopen;
+        it
+    };
+    store
+        .apply_items(
+            account,
+            0,
+            lumen,
+            vec![closed(1, Some(false)), closed(2, Some(true)), closed(3, None)],
+            ApplyMode::Targeted,
+        )
+        .await
+        .unwrap();
+    let can = |n: i64| {
+        let store = store.clone();
+        async move {
+            let page = store
+                .list(QueryCtx::new(Scope::All, Lens::All, "repo:upstream/lumen is:all"), 0, 10)
+                .await
+                .unwrap();
+            page.items.into_iter().find(|i| i.number == n).unwrap()
+        }
+    };
+    assert!(!can(1).await.can.reopen, "a maintainer closed it, so only they can reopen it");
+    assert!(can(2).await.can.reopen, "you closed it yourself");
+    assert!(can(3).await.can.reopen, "hosts that don't say fall back to the author rule");
+
+    let mut open = by(item(4, now), "me");
+    open.viewer_can_close = Some(true);
+    open.viewer_can_reopen = Some(false);
+    store.apply_items(account, 0, lumen, vec![open], ApplyMode::Targeted).await.unwrap();
+    let four = can(4).await;
+    assert!(four.can.close);
+    store
+        .submit(Submit {
+            action: Action::Close { ids: vec![four.id], reason: CloseReason::Completed },
+            account: Some(account),
+            undo_ms: 0,
+        })
+        .await
+        .unwrap();
+    let four = can(4).await;
+    assert_eq!(four.state, ItemState::Closed);
+    assert!(four.can.reopen, "what you just closed yourself can be reopened");
+    let _ = own;
+}
+
+#[test]
+fn merged_pull_requests_never_reopen() {
+    use zis_model::{ItemAccess, Permission};
+    let admin = ItemAccess::new(Some(Permission::Admin), true, false, false);
+    assert!(!admin.with_github(false, ItemState::Merged, None, None).reopen);
+    let archived = ItemAccess::new(Some(Permission::Admin), true, false, true);
+    assert!(!archived.with_github(true, ItemState::Closed, None, Some(true)).reopen);
+    assert!(!admin.with_github(false, ItemState::Open, Some(false), None).close);
 }

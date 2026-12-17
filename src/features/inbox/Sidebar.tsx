@@ -1,18 +1,31 @@
-import { memo, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useListPrefs } from "@/app/listPrefs";
 import { go, useRouteBase } from "@/app/nav";
-import type { Repo, SavedView } from "@/bindings";
+import type { SavedView } from "@/bindings";
 import { useCounts, useRepos, useViews } from "@/data/hooks";
 import { commands } from "@/data/ipc";
 import { Icon, type IconName } from "@/icons/Icon";
 import { useIconHover } from "@/icons/useIconMotion";
 import { hueVars } from "@/lib/color";
+import { Draggable, gsap } from "@/motion/gsap";
+import { dur, moving } from "@/motion/level";
+import { Combo } from "@/ui/Combo";
 import { confirm } from "@/ui/Confirm";
 import { FlipNumber } from "@/ui/Controls";
 import { cn } from "@/ui/cx";
 import { IconButton } from "@/ui/IconButton";
+import { Popover } from "@/ui/Popover";
 import { arrangedLenses, scopeFor } from "./lenses";
+import {
+  flatOrder,
+  groupRepos,
+  moveOwner,
+  moveRepo,
+  type OwnerGroup,
+  REPO_SORTS,
+  repoKey,
+} from "./repoOrder";
 import { SaveViewDialog } from "./SaveView";
 
 function NavRow({
@@ -24,6 +37,7 @@ function NavRow({
   hue,
   signal,
   trail,
+  onKeyDown,
 }: {
   icon?: IconName;
   label: string;
@@ -33,6 +47,7 @@ function NavRow({
   hue?: number;
   signal?: boolean;
   trail?: React.ReactNode;
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -43,6 +58,7 @@ function NavRow({
       type="button"
       aria-current={active ? "true" : undefined}
       onClick={onClick}
+      onKeyDown={onKeyDown}
       className={cn(
         "group/nav chrome relative flex h-8 w-full items-center gap-2.5 rounded-sm pr-2 pl-2.5 text-left text-sm transition-colors duration-150",
         active
@@ -130,25 +146,86 @@ export const InboxSidebar = memo(function InboxSidebar() {
   );
   const countOf = (lens: string) => counts?.lenses.find((l) => l.lens === lens)?.count;
 
-  const owners = useMemo(() => {
-    const m = new Map<string, Repo[]>();
-    for (const r of repos ?? []) {
-      if (r.excluded || !r.present) continue;
-      const list = m.get(r.owner) ?? [];
-      list.push(r);
-      m.set(r.owner, list);
+  const { repoSort, repoOrder } = useListPrefs(
+    useShallow((s) => ({ repoSort: s.repoSort, repoOrder: s.repoOrder })),
+  );
+  const owners = useMemo(() => groupRepos(repos ?? [], repoSort, repoOrder), [repos, repoSort, repoOrder]);
+  const repoRoot = useRef<HTMLDivElement>(null);
+  const shown = useRef(owners);
+  shown.current = owners;
+  const place = (kind: "owner" | "repo", key: string, to: number) => {
+    const { repoOrder: prev, setRepoOrder } = useListPrefs.getState();
+    setRepoOrder((kind === "owner" ? moveOwner : moveRepo)(shown.current, key, to, prev));
+  };
+  const nudge = (e: React.KeyboardEvent, kind: "owner" | "repo", key: string, index: number) => {
+    if (!e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    place(kind, key, index + (e.key === "ArrowUp" ? -1 : 1));
+    requestAnimationFrame(() =>
+      repoRoot.current?.querySelector<HTMLElement>(`[data-${kind}="${CSS.escape(key)}"] button`)?.focus(),
+    );
+  };
+  const layout = `${openGroups.repos !== false}|${owners
+    .map((g) => `${g.key}:${collapsedOwners[g.owner] ? "" : g.list.map(repoKey).join(",")}`)
+    .join("|")}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rows re-render in their new order, so re-arm them
+  useEffect(() => {
+    const root = repoRoot.current;
+    if (!root) return;
+    const line = document.createElement("div");
+    line.className = "pointer-events-none absolute inset-x-2 z-[5] h-0.5 rounded-full bg-signal opacity-0";
+    root.appendChild(line);
+    const drags: Draggable[] = [];
+    const arm = (el: HTMLElement, trigger: HTMLElement, box: HTMLElement, kind: "owner" | "repo") => {
+      const selector = `:scope > [data-${kind}]`;
+      let slot = -1;
+      const [d] = Draggable.create(el, {
+        type: "y",
+        trigger,
+        bounds: box,
+        zIndexBoost: true,
+        minimumMovement: 6,
+        autoScroll: 1,
+        onDragStart() {
+          gsap.to(el, { scale: 1.02, duration: 0.12 });
+        },
+        onDrag() {
+          const others = [...box.querySelectorAll<HTMLElement>(selector)].filter((r) => r !== el);
+          const mid = el.getBoundingClientRect().top + Math.min(el.offsetHeight, 32) / 2;
+          slot = others.findIndex(
+            (r) => mid < r.getBoundingClientRect().top + Math.min(r.offsetHeight, 32) / 2,
+          );
+          if (slot < 0) slot = others.length;
+          const ref = others[slot] ?? others[others.length - 1];
+          if (!ref) return;
+          const rr = ref.getBoundingClientRect();
+          const cr = root.getBoundingClientRect();
+          gsap.set(line, { y: (slot < others.length ? rr.top : rr.bottom) - cr.top - 1, opacity: 1 });
+        },
+        onDragEnd() {
+          gsap.set(line, { opacity: 0 });
+          gsap.to(el, { scale: 1, y: 0, duration: moving() ? dur(0.2) : 0, clearProps: "transform,zIndex" });
+          const key = el.dataset[kind];
+          if (slot >= 0 && key) place(kind, key, slot);
+          slot = -1;
+        },
+      });
+      if (d) drags.push(d);
+    };
+    for (const block of root.querySelectorAll<HTMLElement>(":scope > [data-owner]")) {
+      const head = block.querySelector<HTMLElement>("[data-owner-head]");
+      if (head) arm(block, head, root, "owner");
+      const list = block.querySelector<HTMLElement>(":scope > [data-repo-list]");
+      if (!list) continue;
+      for (const row of list.querySelectorAll<HTMLElement>(":scope > [data-repo]"))
+        arm(row, row, list, "repo");
     }
-    return [...m.entries()]
-      .map(([owner, list]) => ({
-        owner,
-        list: list.sort(
-          (a, b) =>
-            Number(b.pinned) - Number(a.pinned) || b.unread - a.unread || a.name.localeCompare(b.name),
-        ),
-        unread: list.reduce((n, r) => n + r.unread, 0),
-      }))
-      .sort((a, b) => b.unread - a.unread || a.owner.localeCompare(b.owner));
-  }, [repos]);
+    return () => {
+      for (const d of drags) d.kill();
+      line.remove();
+    };
+  }, [layout]);
 
   const repoQ = (full: string) => `repo:${full}`;
   const sectionViews = (views ?? []).filter((v) => (section === "pulls" ? v.scope !== "issues" : true));
@@ -277,57 +354,98 @@ export const InboxSidebar = memo(function InboxSidebar() {
         title="Repositories"
         open={openGroups.repos !== false}
         onToggle={() => setOpenGroups((g) => ({ ...g, repos: !g.repos }))}
+        action={<RepoSortMenu owners={owners} />}
       >
-        {owners.map(({ owner, list, unread }) => (
-          <div key={owner}>
-            <button
-              type="button"
-              onClick={() => setCollapsed((c) => ({ ...c, [owner]: !c[owner] }))}
-              className="chrome flex h-7 w-full items-center gap-1.5 rounded-sm pr-2 pl-2.5 text-xs font-[600] text-text-2 hover:bg-hover"
-            >
-              <Icon
-                name="chevronDown"
-                size={12}
-                className={cn(
-                  "text-text-4 transition-transform duration-200",
-                  collapsedOwners[owner] && "-rotate-90",
-                )}
-              />
-              <span className="flex-1 truncate text-left">{owner}</span>
-              {unread > 0 && <span className="counter text-xs text-text-3">{unread}</span>}
-            </button>
-            {!collapsedOwners[owner] &&
-              list.map((r) => (
-                <NavRow
-                  key={r.id}
-                  label={r.name}
-                  hue={r.hue ?? hueFromName(r.fullName)}
-                  count={r.unread}
-                  active={route.q === repoQ(r.fullName)}
-                  onClick={() =>
-                    go({
-                      q: route.q === repoQ(r.fullName) ? "" : repoQ(r.fullName),
-                      view: null,
-                      lens: route.lens === "inbox" ? "inbox" : "all",
-                      item: null,
-                    })
-                  }
-                  trail={
-                    r.muted ? (
-                      <Icon name="mute" size={12} className="text-text-4" />
-                    ) : r.pinned ? (
-                      <Icon name="pin" size={12} className="text-text-4" />
-                    ) : undefined
-                  }
+        <div ref={repoRoot} className="relative flex flex-col">
+          {owners.map(({ key: oKey, owner, list, unread }, oIndex) => (
+            <div key={oKey} data-owner={oKey}>
+              <button
+                type="button"
+                data-owner-head
+                title="Drag to arrange, or Alt+Up and Alt+Down"
+                onClick={() => setCollapsed((c) => ({ ...c, [owner]: !c[owner] }))}
+                onKeyDown={(e) => nudge(e, "owner", oKey, oIndex)}
+                className="chrome flex h-7 w-full items-center gap-1.5 rounded-sm bg-ground pr-2 pl-2.5 text-xs font-[600] text-text-2 hover:bg-hover"
+              >
+                <Icon
+                  name="chevronDown"
+                  size={12}
+                  className={cn(
+                    "text-text-4 transition-transform duration-200",
+                    collapsedOwners[owner] && "-rotate-90",
+                  )}
                 />
-              ))}
-          </div>
-        ))}
+                <span className="flex-1 truncate text-left">{owner}</span>
+                {unread > 0 && <span className="counter text-xs text-text-3">{unread}</span>}
+              </button>
+              {!collapsedOwners[owner] && (
+                <div data-repo-list className="relative flex flex-col">
+                  {list.map((r, rIndex) => (
+                    <div key={r.id} data-repo={repoKey(r)} className="rounded-sm bg-ground">
+                      <NavRow
+                        label={r.name}
+                        onKeyDown={(e) => nudge(e, "repo", repoKey(r), rIndex)}
+                        hue={r.hue ?? hueFromName(r.fullName)}
+                        count={r.unread}
+                        active={route.q === repoQ(r.fullName)}
+                        onClick={() =>
+                          go({
+                            q: route.q === repoQ(r.fullName) ? "" : repoQ(r.fullName),
+                            view: null,
+                            lens: route.lens === "inbox" ? "inbox" : "all",
+                            item: null,
+                          })
+                        }
+                        trail={
+                          r.muted ? (
+                            <Icon name="mute" size={12} className="text-text-4" />
+                          ) : r.pinned ? (
+                            <Icon name="pin" size={12} className="text-text-4" />
+                          ) : undefined
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
       </Group>
       <SaveViewDialog view={saving} onClose={() => setSaving(null)} />
     </aside>
   );
 });
+
+function RepoSortMenu({ owners }: { owners: OwnerGroup[] }) {
+  const sort = useListPrefs((s) => s.repoSort);
+  return (
+    <Popover
+      placement="bottom-end"
+      width={220}
+      trigger={<IconButton icon="sort" label="Sort repositories" size="xs" />}
+    >
+      {(close) => (
+        <Combo
+          search={false}
+          items={REPO_SORTS.map((s) => ({
+            id: s.id,
+            label: s.label,
+            hint: s.id === "custom" ? "Drag to arrange" : undefined,
+            checked: sort === s.id,
+          }))}
+          onSelect={(it) => {
+            const prefs = useListPrefs.getState();
+            if (it.id === "custom")
+              prefs.setRepoOrder(prefs.repoOrder.length ? prefs.repoOrder : flatOrder(owners));
+            else prefs.setRepoSort(it.id as (typeof REPO_SORTS)[number]["id"]);
+            close();
+          }}
+        />
+      )}
+    </Popover>
+  );
+}
 
 export function hueFromName(name: string): number {
   let h = 0x811c9dc5;

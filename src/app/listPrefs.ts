@@ -1,11 +1,16 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { RepoSort } from "@/features/inbox/repoOrder";
 
 export type ListSection = "inbox" | "pulls";
 
 interface ListPrefs {
   order: Partial<Record<ListSection, string[]>>;
   hidden: Partial<Record<ListSection, string[]>>;
+  repoSort: RepoSort;
+  repoOrder: string[];
+  setRepoSort: (sort: RepoSort) => void;
+  setRepoOrder: (keys: string[]) => void;
   setOrder: (section: ListSection, ids: string[]) => void;
   setHidden: (section: ListSection, id: string, hidden: boolean) => void;
   reset: (section: ListSection) => void;
@@ -16,6 +21,10 @@ export const useListPrefs = create<ListPrefs>()(
     (set) => ({
       order: {},
       hidden: {},
+      repoSort: "unread",
+      repoOrder: [],
+      setRepoSort: (repoSort) => set({ repoSort }),
+      setRepoOrder: (repoOrder) => set({ repoSort: "custom", repoOrder }),
       setOrder: (section, ids) => set((s) => ({ order: { ...s.order, [section]: ids } })),
       setHidden: (section, id, hidden) =>
         set((s) => {

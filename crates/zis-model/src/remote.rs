@@ -133,6 +133,8 @@ pub struct RemoteItem {
     pub last_comments: Vec<RemoteComment>,
     pub viewer_can_update: bool,
     pub viewer_did_author: bool,
+    pub viewer_can_close: Option<bool>,
+    pub viewer_can_reopen: Option<bool>,
     pub pr: Option<RemotePr>,
 }
 

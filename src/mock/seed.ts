@@ -454,6 +454,7 @@ export function accessOf(permission: Repo["permission"], author: boolean): ItemS
     triage,
     write: triage && permission !== "triage",
     close: triage || author,
+    reopen: triage || author,
   };
 }
 
@@ -562,6 +563,7 @@ export function buildWorld(now = Date.now()): World {
       openPrs: 0,
       closed: 0,
       unread: 0,
+      activeAt: null,
       lastSyncedAt: now - 4 * 60_000,
       history: "done",
       error: seed.name === "font-forge" ? "Resource not accessible by integration" : null,
@@ -703,6 +705,15 @@ export function buildWorld(now = Date.now()): World {
     kinds.sort(() => r() - 0.5);
     for (const kind of kinds.slice(0, total)) makeItem(kind, n++ + Math.floor(r() * 3));
   });
+  const park = repos.find((x) => x.name === "shader-park");
+  const shut = items.find((i) => i.s.repoId === park?.id && i.s.kind === "issue" && i.s.state === "closed");
+  if (shut) {
+    shut.s.title = "Exported shaders lose their alpha channel";
+    shut.s.author = actor(ME);
+    shut.s.stateReason = "notPlanned";
+    shut.involves |= INV.AUTHOR;
+    shut.s.can = { ...accessOf("read", true), reopen: false };
+  }
   return { accounts, repos, labels, milestones, items };
 }
 

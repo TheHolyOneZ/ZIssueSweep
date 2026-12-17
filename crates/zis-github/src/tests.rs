@@ -34,9 +34,11 @@ fn capability_blocks_are_stripped_for_legacy_hosts() {
     let modern = docs::issue_delta(Caps::modern());
     assert!(modern.contains("subIssuesSummary"));
     assert!(modern.contains("issueType"));
+    assert!(modern.contains("viewerCanReopen"));
     let legacy = docs::issue_delta(Caps::default());
     assert!(!legacy.contains("subIssuesSummary"));
     assert!(!legacy.contains("issueType"));
+    assert!(!legacy.contains("viewerCanReopen"));
     assert!(!legacy.contains("#["));
 }
 
@@ -335,9 +337,10 @@ async fn involved_search_splits_repository_and_item() {
     let server = MockServer::start().await;
     let node = serde_json::json!({
         "__typename": "Issue", "id": "I_9", "number": 9, "url": "https://ghe.test/upstream/lumen/issues/9",
-        "title": "Theme resets", "body": "", "state": "OPEN", "stateReason": null, "createdAt": "2026-12-01T00:00:00Z",
-        "updatedAt": "2026-12-02T00:00:00Z", "closedAt": null, "locked": false, "authorAssociation": "NONE",
-        "viewerCanUpdate": true, "viewerDidAuthor": true, "author": {"login": "me", "avatarUrl": ""},
+        "title": "Theme resets", "body": "", "state": "CLOSED", "stateReason": "COMPLETED",
+        "createdAt": "2026-12-01T00:00:00Z", "updatedAt": "2026-12-02T00:00:00Z", "closedAt": "2026-12-02T00:00:00Z",
+        "locked": false, "authorAssociation": "NONE", "viewerCanUpdate": true, "viewerDidAuthor": true,
+        "viewerCanClose": false, "viewerCanReopen": false, "author": {"login": "me", "avatarUrl": ""},
         "repository": {"id": "R9", "name": "lumen", "nameWithOwner": "upstream/lumen",
             "owner": {"__typename": "Organization", "login": "upstream"}, "description": null, "isPrivate": false,
             "isArchived": false, "isFork": false, "hasIssuesEnabled": true, "pushedAt": null, "viewerPermission": "READ"},
@@ -357,6 +360,7 @@ async fn involved_search_splits_repository_and_item() {
     assert_eq!((repo.owner.as_str(), repo.name.as_str()), ("upstream", "lumen"));
     assert_eq!(repo.viewer_permission, Some(zis_model::Permission::Read));
     assert_eq!(item.number, 9);
+    assert_eq!(item.viewer_can_reopen, Some(false), "a maintainer closed it");
 }
 
 #[tokio::test]

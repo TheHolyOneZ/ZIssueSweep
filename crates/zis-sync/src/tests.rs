@@ -579,6 +579,8 @@ fn plain_issue(node: &str, number: i64) -> RemoteItem {
         last_comments: vec![],
         viewer_can_update: false,
         viewer_did_author: false,
+        viewer_can_close: None,
+        viewer_can_reopen: None,
         pr: None,
     }
 }

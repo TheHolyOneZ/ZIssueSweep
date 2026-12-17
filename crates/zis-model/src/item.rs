@@ -267,18 +267,38 @@ pub struct ItemAccess {
     pub triage: bool,
     pub write: bool,
     pub close: bool,
+    pub reopen: bool,
 }
 
 impl ItemAccess {
     pub fn new(permission: Option<Permission>, author: bool, locked: bool, archived: bool) -> Self {
         let triage = !archived && permission.is_none_or(Permission::can_triage);
         let write = !archived && permission.is_none_or(Permission::can_write);
-        ItemAccess {
-            comment: !archived && (!locked || write),
-            triage,
-            write,
-            close: triage || (author && !archived),
+        let close = triage || (author && !archived);
+        ItemAccess { comment: !archived && (!locked || write), triage, write, close, reopen: close }
+    }
+
+    pub fn with_github(
+        mut self,
+        archived: bool,
+        state: ItemState,
+        close: Option<bool>,
+        reopen: Option<bool>,
+    ) -> Self {
+        match state {
+            ItemState::Open => {
+                if let Some(c) = close {
+                    self.close = c && !archived;
+                }
+            }
+            ItemState::Closed => {
+                if let Some(r) = reopen {
+                    self.reopen = r && !archived;
+                }
+            }
+            ItemState::Merged => self.reopen = false,
         }
+        self
     }
 }
 

@@ -35,6 +35,7 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 **Triage**
 - **Open issues** comes first: every open issue with a repository's issues kept together, in the order you pick in Plan, ready to plan, assign, reply or close.
 - Lists for Unread, Planned today, Needs reply, Mentioned, Assigned, Review requests, Created by me, Snoozed, Stale and Everything, each with an Open / Closed / All switch and quick filters. Hide the ones you don't use and put the rest in your order in Settings → Lists; the first one is where the Inbox opens.
+- The sidebar's repositories sort by unread, recent activity or name, or in your own order: drag a repository or an owner where you want it, or move it with `Alt` `↑` / `↓`.
 - A filter language with highlighting and autocomplete (below). Save any filter as a view.
 - Keyboard first: `J`/`K` move a target lock through the list, `E` sweeps, `S` snoozes, `L` labels. Pressing a key makes its button flash, so you learn the keys as you go.
 - Swipe a row right to sweep it, left to snooze it. Select many with `X` or Shift-click and act on all of them.
@@ -59,7 +60,7 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 - Bodies and comments rendered like GitHub, reactions, threaded quote replies, edit and delete your own comments.
 - A composer with Markdown preview, `@` mentions, `:emoji:`, and `;` for saved replies. Drafts survive restarts, and a comment GitHub refuses comes back into the reply box.
 - Images and videos in replies, new issues, reviews and edited comments: paste, drop or pick them, up to 10 MB each. GitHub accepts them from apps only where you have write access (and not on GitHub Enterprise Server or with fine-grained tokens). Everywhere else **Finish on GitHub** opens the issue in your browser with your text copied.
-- What you can change follows your access on GitHub. In a project you only report to, labels, assignees and milestones are shown but not offered, and you can close the issues you opened.
+- What you can change follows your access on GitHub. In a project you only report to, labels, assignees and milestones are shown but not offered, and you can close the issues you opened. Reopen shows only where GitHub allows it: if a maintainer closed your issue, only they can reopen it.
 - Labels (with create in place), assignees, milestones, close as completed / not planned / duplicate, reopen, rename. Add and remove sub-issues, and set issue types, where your GitHub supports them.
 - Images open full size in place; links to other issues and pull requests open inside the app when they're in your cache.
 - **New issue** (`N`) works on any repository: search GitHub or paste a link, fill in the maintainers' template or issue form (GitHub adds the template's labels, like on the website), and see similar issues while you type the title, so you can follow one instead of filing a duplicate. **Finish on GitHub** opens GitHub's own form with everything filled in, for attaching screenshots where you don't have write access. Drafts are kept if you close the dialog.
@@ -135,7 +136,7 @@ If GitHub rejects a token later, for example because you revoked it, the account
 
 ### 3. Sweep
 
-The first sweep imports open issues and pull requests. Anything updated in the last 14 days starts unread unless you were the last to act on it; older items start as read so the inbox isn't flooded. Closed history loads quietly in the background afterwards.
+The first sweep imports open issues and pull requests. Anything updated in the last 14 days starts unread unless you were the last to act on it; older items start as read so the inbox isn't flooded. Your own comments never make an issue unread, wherever you wrote them. Closed history loads quietly in the background afterwards.
 
 ## Keyboard
 

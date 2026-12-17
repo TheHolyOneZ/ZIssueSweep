@@ -392,9 +392,9 @@ fn apply_one(
             author_login, author_association, created_at, updated_at, closed_at, locked, milestone_id, issue_type,
             parent_node_id, parent_ref, sub_total, sub_completed, comment_count, reaction_count, last_comment_at,
             last_comment_text, last_actor, last_activity_at, viewer_can_update, viewer_did_author, involves,
-            last_actor_is_me, significant_at, first_seen_at, synced_at)
+            last_actor_is_me, significant_at, first_seen_at, synced_at, viewer_can_close, viewer_can_reopen)
          VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,
-            ?28,?29,?30,?31,?32,?33,?34,?35,?35)
+            ?28,?29,?30,?31,?32,?33,?34,?35,?35,?36,?37)
          ON CONFLICT(host, node_id) DO UPDATE SET repo_id=excluded.repo_id, kind=excluded.kind,
             number=excluded.number, title=excluded.title, body=excluded.body,
             body_html=COALESCE(excluded.body_html, items.body_html), body_text=excluded.body_text,
@@ -410,7 +410,8 @@ fn apply_one(
             last_actor=excluded.last_actor, last_activity_at=excluded.last_activity_at,
             viewer_can_update=excluded.viewer_can_update, viewer_did_author=excluded.viewer_did_author,
             involves=excluded.involves, last_actor_is_me=excluded.last_actor_is_me,
-            significant_at=excluded.significant_at, synced_at=excluded.synced_at, deleted_at=NULL
+            significant_at=excluded.significant_at, synced_at=excluded.synced_at, deleted_at=NULL,
+            viewer_can_close=excluded.viewer_can_close, viewer_can_reopen=excluded.viewer_can_reopen
          RETURNING id",
         params![
             host,
@@ -447,7 +448,9 @@ fn apply_one(
             inv,
             bool_i(last_actor_is_me),
             significant_at,
-            ctx.now
+            ctx.now,
+            item.viewer_can_close,
+            item.viewer_can_reopen
         ],
         |r| r.get(0),
     )?;
@@ -520,11 +523,14 @@ fn apply_one(
         refresh_fts(ctx, id)?;
     }
 
+    let my_reply_came_in =
+        last_actor_is_me && old.as_ref().is_some_and(|o| item.comment_count > o.comment_count);
     let auto_seen = match mode {
         ApplyMode::Quiet => is_new,
         ApplyMode::Import { cutoff } => is_new && item.updated_at < cutoff,
         _ => false,
-    } || (last_actor_is_me && significant);
+    } || (last_actor_is_me && significant)
+        || my_reply_came_in;
     if auto_seen {
         mark_seen_row(ctx, id)?;
     } else {

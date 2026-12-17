@@ -10,7 +10,7 @@ import * as ops from "@/features/item/ops";
 import { useNoteEdit } from "@/features/plan/data";
 import { today } from "@/lib/day";
 import { confirm } from "@/ui/Confirm";
-import { define } from "./registry";
+import { define, REOPEN_DENIED, REOPEN_DETAIL } from "./registry";
 
 const isList = (s: string) => s === "inbox" || s === "pulls";
 
@@ -583,8 +583,9 @@ define(
   {
     id: "item.reopen",
     title: "Reopen",
-    needs: "close",
-    denied: "Only its author and maintainers can reopen it",
+    needs: "reopen",
+    denied: REOPEN_DENIED,
+    deniedDetail: REOPEN_DETAIL,
     group: "Items",
     icon: "undo",
     keys: ["shift+c"],

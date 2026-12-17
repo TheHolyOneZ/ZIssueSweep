@@ -173,7 +173,8 @@ pub fn apply_local(ctx: &mut WriteCtx<'_>, action: &Action) -> StoreResult<(Inve
         Action::Close { ids, reason } => {
             let rows = snapshot_state(ctx, ids)?;
             ctx.tx.execute(
-                "UPDATE items SET state='closed', state_reason=?2, closed_at=COALESCE(closed_at, ?3)
+                "UPDATE items SET state='closed', state_reason=?2, closed_at=COALESCE(closed_at, ?3),
+                    viewer_can_close=NULL, viewer_can_reopen=NULL
                  WHERE id IN rarray(?1) AND state='open'",
                 params![id_array(ids), reason.state_reason().as_str(), ctx.now],
             )?;
@@ -182,7 +183,8 @@ pub fn apply_local(ctx: &mut WriteCtx<'_>, action: &Action) -> StoreResult<(Inve
         Action::Reopen { ids } => {
             let rows = snapshot_state(ctx, ids)?;
             ctx.tx.execute(
-                "UPDATE items SET state='open', state_reason='reopened', closed_at=NULL
+                "UPDATE items SET state='open', state_reason='reopened', closed_at=NULL,
+                    viewer_can_close=NULL, viewer_can_reopen=NULL
                  WHERE id IN rarray(?1) AND state='closed'",
                 [id_array(ids)],
             )?;
@@ -353,7 +355,8 @@ pub fn apply_local(ctx: &mut WriteCtx<'_>, action: &Action) -> StoreResult<(Inve
         Action::Merge { item_id, .. } => {
             let rows = snapshot_state(ctx, &[*item_id])?;
             ctx.tx.execute(
-                "UPDATE items SET state='merged', closed_at=?2 WHERE id=?1 AND state='open'",
+                "UPDATE items SET state='merged', closed_at=?2, viewer_can_close=NULL, viewer_can_reopen=NULL
+                 WHERE id=?1 AND state='open'",
                 params![item_id, ctx.now],
             )?;
             Inverse::State { rows }
@@ -398,7 +401,8 @@ pub fn revert_local(ctx: &mut WriteCtx<'_>, inverse: &Inverse) -> StoreResult<()
         Inverse::State { rows } => {
             for (id, state, reason, closed) in rows {
                 ctx.tx.execute(
-                    "UPDATE items SET state=?2, state_reason=?3, closed_at=?4 WHERE id=?1",
+                    "UPDATE items SET state=?2, state_reason=?3, closed_at=?4, viewer_can_close=NULL,
+                        viewer_can_reopen=NULL WHERE id=?1",
                     params![id, state, reason, closed],
                 )?;
                 ctx.touch(*id);

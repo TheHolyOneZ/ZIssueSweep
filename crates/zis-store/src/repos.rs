@@ -59,7 +59,7 @@ const REPO_SELECT: &str = "
            r.has_issues, r.pushed_at, r.pinned, r.muted, r.excluded, r.manual, r.present, r.hue,
            COALESCE(c.open_issues, 0), COALESCE(c.open_prs, 0), COALESCE(c.closed, 0),
            s.backfill_window, s.backfill_done_at, r.status, r.status_detail, s.last_error,
-           COALESCE(c.unread, 0), s.last_fetch_at, r.scope, r.only_mine
+           COALESCE(c.unread, 0), s.last_fetch_at, r.scope, r.only_mine, c.active_at
     FROM repos r
     LEFT JOIN repo_sync s ON s.repo_id = r.id
     LEFT JOIN (
@@ -67,7 +67,8 @@ const REPO_SELECT: &str = "
                SUM(state = 'open' AND kind = 'issue') AS open_issues,
                SUM(state = 'open' AND kind = 'pr') AS open_prs,
                SUM(state != 'open') AS closed,
-               SUM(unread_kind IN (1, 2) AND snoozed_until IS NULL) AS unread
+               SUM(unread_kind IN (1, 2) AND snoozed_until IS NULL) AS unread,
+               MAX(updated_at) AS active_at
         FROM items WHERE deleted_at IS NULL GROUP BY repo_id
     ) c ON c.repo_id = r.id";
 
@@ -109,6 +110,7 @@ fn row_repo(r: &rusqlite::Row) -> rusqlite::Result<Repo> {
         open_prs: r.get(18)?,
         closed: r.get(19)?,
         unread: r.get(25)?,
+        active_at: r.get(29)?,
         last_synced_at: r.get(26)?,
         history: match (history.as_deref(), done) {
             (None | Some("off"), _) => HistoryState::Off,

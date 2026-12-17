@@ -41,7 +41,8 @@ function inField(t: EventTarget | null): boolean {
 
 function inLayer(t: EventTarget | null): boolean {
   return (
-    t instanceof HTMLElement && !!t.closest('[role="dialog"],[role="menu"],[role="listbox"],[data-layer]')
+    t instanceof HTMLElement &&
+    !!t.closest('[role="dialog"],[role="menu"],[role="listbox"]:not([data-list]),[data-layer]')
   );
 }
 

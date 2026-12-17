@@ -442,6 +442,8 @@ pub struct GItem {
     pub viewer_can_update: bool,
     #[serde(default)]
     pub viewer_did_author: bool,
+    pub viewer_can_close: Option<bool>,
+    pub viewer_can_reopen: Option<bool>,
     pub author: Option<GActor>,
     pub repository: Option<GRepoRef>,
     pub milestone: Option<GMilestone>,
@@ -568,6 +570,8 @@ impl GItem {
             last_comments,
             viewer_can_update: self.viewer_can_update,
             viewer_did_author: self.viewer_did_author,
+            viewer_can_close: self.viewer_can_close,
+            viewer_can_reopen: self.viewer_can_reopen,
             pr,
         })
     }

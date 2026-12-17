@@ -207,11 +207,12 @@ pub struct Caps {
     pub probed: bool,
     pub sub_issues: bool,
     pub issue_types: bool,
+    pub closable: bool,
 }
 
 impl Caps {
     pub fn modern() -> Self {
-        Caps { probed: true, sub_issues: true, issue_types: true }
+        Caps { probed: true, sub_issues: true, issue_types: true, closable: true }
     }
 }
 

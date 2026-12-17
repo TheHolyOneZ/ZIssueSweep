@@ -151,6 +151,7 @@ pub struct Repo {
     pub open_prs: i64,
     pub closed: i64,
     pub unread: i64,
+    pub active_at: Option<Millis>,
     pub last_synced_at: Option<Millis>,
     pub history: HistoryState,
     pub error: Option<String>,

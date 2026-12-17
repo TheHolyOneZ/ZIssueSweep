@@ -30,7 +30,8 @@ pub const SUMMARY_COLS: &str =
     (SELECT a.permission FROM repo_access a JOIN accounts x ON x.id = a.account_id
      WHERE a.repo_id = i.repo_id AND x.enabled = 1 AND a.permission IS NOT NULL
      ORDER BY CASE a.permission WHEN 'admin' THEN 0 WHEN 'maintain' THEN 1 WHEN 'write' THEN 2
-       WHEN 'triage' THEN 3 ELSE 4 END LIMIT 1)";
+       WHEN 'triage' THEN 3 ELSE 4 END LIMIT 1),
+    i.viewer_can_close, i.viewer_can_reopen";
 
 pub fn item_url(host: &str, full_name: &str, kind: ItemKind, number: i64) -> String {
     let base = repo_url(host, full_name);
@@ -98,6 +99,7 @@ pub fn row_summary(r: &Row) -> rusqlite::Result<ItemSummary> {
     let sub_total: i64 = r.get(43)?;
     let locked: bool = r.get(31)?;
     let permission = r.get::<_, Option<String>>(53)?.as_deref().and_then(Permission::parse);
+    let archived: bool = r.get(52)?;
     Ok(ItemSummary {
         id: r.get(0)?,
         kind,
@@ -135,7 +137,12 @@ pub fn row_summary(r: &Row) -> rusqlite::Result<ItemSummary> {
         mentioned: inv & (involves::MENTIONED | involves::TEAM_MENTIONED) != 0,
         following: inv & involves::FOLLOWING != 0,
         locked,
-        can: ItemAccess::new(permission, inv & involves::AUTHOR != 0, locked, r.get(52)?),
+        can: ItemAccess::new(permission, inv & involves::AUTHOR != 0, locked, archived).with_github(
+            archived,
+            state,
+            r.get(54)?,
+            r.get(55)?,
+        ),
         pr,
         parent,
         sub_issues: (sub_total > 0)

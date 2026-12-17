@@ -41,7 +41,9 @@ export function refusal(id: string, ctx = currentCtx()): { title: string; detail
   const repos = [...new Set(ctx.items.map((i) => i.repoFullName))];
   return {
     title: a.denied ?? "You can't change that here",
-    detail: `You don't have the access for it in ${repos.length === 1 ? repos[0] : "these repositories"}.`,
+    detail:
+      a.deniedDetail ??
+      `You don't have the access for it in ${repos.length === 1 ? repos[0] : "these repositories"}.`,
   };
 }
 

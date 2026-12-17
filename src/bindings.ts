@@ -397,6 +397,7 @@ export type ItemAccess = {
 	triage: boolean,
 	write: boolean,
 	close: boolean,
+	reopen: boolean,
 };
 
 export type ItemDetail = {
@@ -739,6 +740,7 @@ export type Repo = {
 	openPrs: number,
 	closed: number,
 	unread: number,
+	activeAt: number | null,
 	lastSyncedAt: number | null,
 	history: HistoryState,
 	error: string | null,

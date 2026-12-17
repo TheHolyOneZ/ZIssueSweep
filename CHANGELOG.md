@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.3
+
+Your own comments stay read, the sidebar sorts repositories the way you want, and Reopen shows only where GitHub allows it.
+
+- A comment you wrote on GitHub's website or in another app no longer brings the issue back as unread with "1 new comment". Answering a thread counts as reading it, like on GitHub. Issues that are stuck as unread for this reason are cleared when you update. (#7)
+- The Repositories list in the sidebar has a sort button: Unread first, Recent activity, A to Z or Your order. Drag a repository or an owner to where you want it, or press Alt+Up and Alt+Down on it. Moving one switches to Your order and keeps it. (#5)
+- Reopen now asks GitHub whether you may. If a maintainer closed your issue, only they can reopen it, so Reopen and Comment and reopen are gone there and Shift+C says why. (#6)
+- Clicking an issue in the list no longer turns off the keyboard. J, K, R, E and the other keys did nothing until you clicked somewhere else.
+
 ## 1.0.2
 
 Images in comments and issues, a Sign in again button, and labels you can't change are no longer offered.

@@ -152,7 +152,7 @@ function MoreMenu({ item }: { item: ItemSummary }) {
     ...(item.snoozedUntil
       ? [{ id: "item.unsnooze", label: "Wake up now", icon: "bell" as const, keys: undefined }]
       : []),
-    ...(item.state === "closed" && item.can.close
+    ...(item.state === "closed" && item.can.reopen
       ? [{ id: "item.reopen", label: "Reopen", icon: "undo" as const, keys: primaryKey("item.reopen") }]
       : []),
   ];
@@ -424,7 +424,7 @@ function ActionBar({ item, detail }: { item: ItemSummary; detail: ItemDetail | u
       >
         Reply
       </Button>
-      {!item.can.close ? null : item.state === "open" ? (
+      {item.state === "open" && item.can.close ? (
         <Button
           size="sm"
           icon="issueClosed"
@@ -434,7 +434,7 @@ function ActionBar({ item, detail }: { item: ItemSummary; detail: ItemDetail | u
         >
           Close
         </Button>
-      ) : item.state === "closed" ? (
+      ) : item.state === "closed" && item.can.reopen ? (
         <Button
           size="sm"
           icon="undo"

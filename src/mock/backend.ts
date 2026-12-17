@@ -813,6 +813,7 @@ function repoStats() {
     r.openPrs = its.filter((i) => i.s.kind === "pr" && i.s.state === "open").length;
     r.closed = its.filter((i) => i.s.state !== "open").length;
     r.unread = its.filter((i) => i.s.unread !== "none").length;
+    r.activeAt = its.length ? Math.max(...its.map((i) => i.s.updatedAt)) : null;
   }
   for (const [repoId, ms] of world.milestones) {
     for (const m of ms) {
@@ -1190,6 +1191,7 @@ function apply(action: Action) {
         i.s.stateReason = action.reason;
         i.s.closedAt = t;
         i.s.unread = "none";
+        i.s.can = { ...i.s.can, reopen: i.s.can.close };
         details
           .get(i.s.id)
           ?.timeline.push({ kind: "closed", actor: meFor(i.host), at: t, reason: action.reason });

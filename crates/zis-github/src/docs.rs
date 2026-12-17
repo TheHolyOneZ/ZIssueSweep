@@ -16,6 +16,9 @@ pub const COMMENT_FULL: &str = "fragment CommentFull on IssueComment {
 pub const ISSUE_CORE: &str = "fragment IssueCore on Issue {
   id number url title body state stateReason createdAt updatedAt closedAt locked authorAssociation
   viewerCanUpdate viewerDidAuthor
+  #[close
+  viewerCanClose viewerCanReopen
+  #close]
   author { ...A }
   repository { id nameWithOwner }
   milestone { id number title state dueOn description }
@@ -35,6 +38,9 @@ pub const ISSUE_CORE: &str = "fragment IssueCore on Issue {
 pub const PR_CORE: &str = "fragment PrCore on PullRequest {
   id number url title body state createdAt updatedAt closedAt mergedAt locked authorAssociation
   viewerCanUpdate viewerDidAuthor
+  #[close
+  viewerCanClose viewerCanReopen
+  #close]
   author { ...A }
   repository { id nameWithOwner viewerPermission }
   milestone { id number title state dueOn description }
@@ -65,6 +71,7 @@ pub fn render(doc: &str, caps: Caps) -> String {
             skip = match tag {
                 "sub" => !caps.sub_issues,
                 "types" => !caps.issue_types,
+                "close" => !caps.closable,
                 _ => false,
             };
             continue;

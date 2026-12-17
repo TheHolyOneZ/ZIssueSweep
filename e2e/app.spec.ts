@@ -794,3 +794,90 @@ test("after a reply the keys keep moving through the list", async ({ page }) => 
   await expect(page).toHaveURL(first);
   await expect(box).toHaveValue(/^> /);
 });
+
+const ownerNames = (page: Page) =>
+  page.getByRole("complementary", { name: "Inbox lists" }).locator("[data-owner-head]").allInnerTexts();
+
+const repoNames = (page: Page, owner: string) =>
+  page.locator(`[data-owner="o:${owner}"] [data-repo]`).allInnerTexts();
+
+async function sortRepos(page: Page, label: string) {
+  await page.getByRole("button", { name: "Sort repositories" }).click();
+  await page.getByRole("option", { name: new RegExp(`^${label}`) }).click();
+}
+
+test("the sidebar sorts repositories by name or activity, and keeps your own order", async ({ page }) => {
+  const errors = await openList(page, "#/inbox");
+  await sortRepos(page, "A to Z");
+  const az = (await ownerNames(page)).map((n) => n.replace(/\d+/g, "").trim());
+  expect(az).toEqual([...az].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })));
+  await sortRepos(page, "Recent activity");
+  const active = (await ownerNames(page)).map((n) => n.replace(/\d+/g, "").trim());
+  expect(active).not.toEqual(az);
+
+  const first = page.locator("[data-owner-head]").first();
+  await first.focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  const moved = (await ownerNames(page)).map((n) => n.replace(/\d+/g, "").trim());
+  expect(moved.slice(0, 2)).toEqual([active[1], active[0]]);
+  await expect(page.locator("[data-owner-head]").nth(1)).toBeFocused();
+
+  const lists = page.getByRole("complementary", { name: "Inbox lists" });
+  await lists.getByRole("button", { name: "Repositories", exact: true }).click();
+  await lists.getByRole("button", { name: "Repositories", exact: true }).click();
+  const before = await repoNames(page, "lumen-tools");
+  expect(before.length).toBeGreaterThan(2);
+  const url = page.url();
+  const rowsOf = page.locator('[data-owner="o:lumen-tools"] [data-repo]');
+  const from = await rowsOf.first().boundingBox();
+  const to = await rowsOf.nth(2).boundingBox();
+  if (!from || !to) throw new Error("no layout");
+  await page.mouse.move(from.x + 40, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 40, from.y + from.height / 2 + 10, { steps: 3 });
+  await page.mouse.move(from.x + 40, to.y + to.height - 2, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(() => repoNames(page, "lumen-tools")).not.toEqual(before);
+  const after = await repoNames(page, "lumen-tools");
+  expect(after.indexOf(before[0] as string)).toBeGreaterThan(0);
+  await page.waitForTimeout(200);
+  expect(page.url()).toBe(url);
+
+  await page.reload();
+  await expect(page.locator("[data-owner-head]").first()).toBeVisible();
+  expect((await ownerNames(page)).map((n) => n.replace(/\d+/g, "").trim())).toEqual(moved);
+  expect(await repoNames(page, "lumen-tools")).toEqual(after);
+  await page.getByRole("button", { name: "Sort repositories" }).click();
+  await expect(page.getByRole("option", { name: /^Your order/ })).toHaveAttribute("aria-selected", "true");
+  expect(errors).toEqual([]);
+});
+
+test("an issue a maintainer closed can't be reopened by its author", async ({ page }) => {
+  const errors = await openList(
+    page,
+    `#/inbox?lens=all&scope=issues&q=${encodeURIComponent("repo:lumen-tools/shader-park is:closed author:@me")}`,
+  );
+  await page
+    .locator("[data-list] [data-row-id]", { hasText: "Exported shaders lose their alpha channel" })
+    .click();
+  const bar = page.getByRole("toolbar", { name: "Item actions" });
+  await expect(bar.getByRole("button", { name: "Snooze" })).toBeVisible();
+  await expect(bar.getByRole("button", { name: /^Reopen/ })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Comment" }).fill("Still happens on 2.1");
+  await expect(page.locator("article").getByRole("button", { name: /Comment and reopen/ })).toHaveCount(0);
+  await page.getByRole("textbox", { name: "Comment" }).blur();
+  await page.keyboard.press("Shift+C");
+  await expect(page.getByRole("status").filter({ hasText: "You can't reopen this one" })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("the keys still work after clicking an issue in the list", async ({ page }) => {
+  await openList(page, inRepo("zcore-labs/anti-toolkit"));
+  await rows(page).nth(1).click();
+  await expect(page).toHaveURL(/item=/);
+  const first = page.url();
+  await page.keyboard.press("j");
+  await expect(page).not.toHaveURL(first);
+  await page.keyboard.press("r");
+  await expect(page.getByRole("textbox", { name: "Comment" })).toBeFocused();
+});

@@ -174,6 +174,7 @@ impl GithubClient {
                         probed: true,
                         sub_issues: has("subIssues") && has("parent"),
                         issue_types: has("issueType"),
+                        closable: has("viewerCanClose") && has("viewerCanReopen"),
                     }
                 }
                 _ => Caps { probed: true, ..Caps::default() },

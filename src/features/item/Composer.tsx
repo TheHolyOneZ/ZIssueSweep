@@ -258,7 +258,10 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
     }
   };
 
-  const canClose = item.can.close && (item.kind === "issue" || item.state === "open");
+  const canClose =
+    item.state === "open"
+      ? item.can.close
+      : item.kind === "issue" && item.state === "closed" && item.can.reopen;
   const closeLabel =
     item.state === "open"
       ? text.trim()

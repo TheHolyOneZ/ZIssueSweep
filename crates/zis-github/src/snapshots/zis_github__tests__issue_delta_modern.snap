@@ -17,6 +17,7 @@ query IssueDelta($ids: [ID!]!, $since: DateTime, $first: Int!, $cw: Int!) {
 fragment IssueCore on Issue {
   id number url title body state stateReason createdAt updatedAt closedAt locked authorAssociation
   viewerCanUpdate viewerDidAuthor
+  viewerCanClose viewerCanReopen
   author { ...A }
   repository { id nameWithOwner }
   milestone { id number title state dueOn description }
