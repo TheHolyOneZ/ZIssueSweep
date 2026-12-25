@@ -50,6 +50,8 @@ pub enum GhError {
     GraphQl(Vec<GqlError>),
     #[error("Unexpected response from GitHub: {0}")]
     Decode(String),
+    #[error("ZIssueSweep's own database had a problem, so this isn't your sign-in: {0}")]
+    Local(String),
     #[error("{0}")]
     Validation(String),
     #[error("Stopped")]
@@ -105,6 +107,7 @@ impl From<GhError> for ApiError {
             }
             GhError::Timeout { .. } | GhError::Network(_) | GhError::Server(..) => ErrorKind::Network,
             GhError::GraphQl(_) | GhError::Decode(_) => ErrorKind::Github,
+            GhError::Local(_) => ErrorKind::Db,
             GhError::Validation(_) => ErrorKind::Validation,
             GhError::Cancelled => ErrorKind::Cancelled,
         };

@@ -177,7 +177,7 @@ export function Combo({
                   <span
                     className={cn(
                       "grid size-4 shrink-0 place-items-center rounded-xs ring-1 ring-line-3 transition-colors",
-                      item.checked && "bg-signal text-signal-ink ring-signal",
+                      item.checked && "bg-text-1 text-ground ring-text-1",
                     )}
                   >
                     {item.checked && <Icon name="check" size={12} weight={2.2} />}
@@ -190,7 +190,7 @@ export function Combo({
                     size={16}
                     className={cn(
                       "shrink-0 text-text-3 group-data-[active]/opt:text-text-1",
-                      item.tone === "signal" && "text-signal-text",
+                      item.tone === "signal" && "font-[600] text-text-1",
                     )}
                   />
                 )}
@@ -202,9 +202,7 @@ export function Combo({
                 )}
                 {item.trail}
                 {item.keys && <Kbd keys={item.keys} />}
-                {!multi && item.checked && (
-                  <Icon name="check" size={14} className="shrink-0 text-signal-text" />
-                )}
+                {!multi && item.checked && <Icon name="check" size={14} className="shrink-0 text-text-1" />}
               </div>
             </div>
           );

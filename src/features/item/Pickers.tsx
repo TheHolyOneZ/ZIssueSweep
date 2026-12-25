@@ -500,9 +500,7 @@ function Anchored({ kind }: { kind: NonNullable<Overlay> }) {
         >
           <div className="chrome flex h-8 shrink-0 items-center justify-between px-3 text-xs font-[600] text-text-3">
             {title}
-            {ctx.targets.length > 1 && (
-              <span className="num text-signal-text">{ctx.targets.length} items</span>
-            )}
+            {ctx.targets.length > 1 && <span className="num text-text-1">{ctx.targets.length} items</span>}
           </div>
           {skipped > 0 && (
             <p className="px-3 pb-1.5 text-xs text-text-3">

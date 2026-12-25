@@ -83,7 +83,7 @@ export function Dialog({
         ref={veil}
         lockScroll
         className={cn(
-          "z-[70] flex justify-center bg-[rgb(4_7_12/0.62)] p-6",
+          "z-[70] flex justify-center bg-[rgb(3_8_8/0.6)] p-6",
           align === "top" ? "items-start pt-[12vh]" : "items-center",
         )}
       >
@@ -98,7 +98,7 @@ export function Dialog({
             aria-labelledby={title ? "dialog-title" : undefined}
             style={{ width, maxWidth: "100%" }}
             className={cn(
-              "flex max-h-[84vh] flex-col overflow-hidden rounded-lg bg-panel shadow-lift ring-1 ring-line-2 outline-none",
+              "flex max-h-[84vh] flex-col overflow-hidden rounded-lg bg-panel shadow-lift outline-none",
               className,
             )}
             {...getFloatingProps()}
@@ -107,7 +107,7 @@ export function Dialog({
               <header className="chrome flex shrink-0 items-start gap-3 px-5 pt-5 pb-3">
                 <div className="min-w-0 flex-1">
                   {title && (
-                    <h2 id="dialog-title" className="text-lg font-[650] text-text-1 [font-stretch:84%]">
+                    <h2 id="dialog-title" className="display text-[19px] text-text-1">
                       {title}
                     </h2>
                   )}
@@ -120,7 +120,7 @@ export function Dialog({
               {children}
             </div>
             {footer && (
-              <footer className="chrome flex shrink-0 items-center justify-end gap-2 border-t border-line-1 bg-ground/40 px-5 py-3">
+              <footer className="chrome flex shrink-0 items-center justify-end gap-2 bg-ground/50 px-5 py-3">
                 {footer}
               </footer>
             )}

@@ -28,7 +28,7 @@ export function InboxScreen() {
   return (
     <div ref={root} className="flex min-h-0 min-w-0 flex-1">
       {showSidebar && <InboxSidebar />}
-      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel">
         <div style={{ width: sheet ? "100%" : listWidth }} className="flex min-h-0 shrink-0 flex-col">
           {queue ? <OpenIssuesPane /> : <ListPane />}
         </div>
@@ -40,12 +40,12 @@ export function InboxScreen() {
         )}
         {sheet ? (
           item != null && (
-            <div className="absolute inset-0 z-[15] flex flex-col bg-panel">
+            <div className="absolute inset-0 reading z-[15] flex flex-col">
               <DetailPane id={item} />
             </div>
           )
         ) : (
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="reading flex min-h-0 min-w-0 flex-1 flex-col">
             <DetailPane id={item} />
           </div>
         )}

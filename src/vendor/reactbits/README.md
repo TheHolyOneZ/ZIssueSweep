@@ -10,7 +10,4 @@ written against.
 
 | Component | Used for |
 | --- | --- |
-| Radar | Onboarding, the empty Inbox, the end of a sweep session |
-| SplitFlapText | The item count in list headers and the Overview metrics |
 | ClickSpark | The burst when an item is swept, closed, merged or approved |
-| Shuffle | Section titles when the list changes |

@@ -5,7 +5,7 @@ import { Segmented, TextInput } from "@/ui/Controls";
 import { cn } from "@/ui/cx";
 import { IconButton } from "@/ui/IconButton";
 import { CalendarCard } from "./CalendarCard";
-import { GROUP_CARD, GroupHeader } from "./QueueView";
+import { GroupHeader } from "./QueueView";
 import { RecipeMenu } from "./Recipes";
 
 export type PanelMode = "unplanned" | "open" | "closed";
@@ -45,7 +45,7 @@ export function IssuePanel({
     <section
       data-drop="tray"
       aria-label="Issues"
-      className="flex w-[300px] shrink-0 flex-col rounded-lg bg-ground/50 shadow-[inset_0_0_0_1px_var(--line-1)] transition-[background-color,box-shadow] data-[over=1]:bg-signal-soft data-[over=1]:shadow-[inset_0_0_0_1px_var(--signal-line)]"
+      className="flex w-[300px] shrink-0 flex-col rounded-lg bg-ground/70 shadow-[inset_0_0_0_1px_var(--edge)] [--panel:color-mix(in_oklab,var(--ground)_70%,var(--panel-base))] transition-colors data-[over=1]:bg-press"
     >
       <header className="chrome flex shrink-0 flex-col gap-2 px-3 pt-2.5 pb-2.5">
         <div className="flex items-center gap-2">
@@ -80,7 +80,7 @@ export function IssuePanel({
           const closed = shut.has(g.key);
           const items = more.has(g.key) || flat ? g.items : g.items.slice(0, PER_GROUP);
           return (
-            <div key={g.key} className={cn("flex flex-col", !flat && cn(GROUP_CARD, "mb-1.5"))}>
+            <div key={g.key} className={cn("flex flex-col", !flat && "mb-2")}>
               {!flat && (
                 <GroupHeader
                   compact
@@ -96,7 +96,7 @@ export function IssuePanel({
                   }
                 />
               )}
-              <div className={cn("flex flex-col gap-1.5", !flat && !closed && "p-1.5")}>
+              <div className={cn("flex flex-col gap-1.5", !flat && !closed && "pt-0.5")}>
                 {!closed &&
                   items.map((i) => (
                     <CalendarCard

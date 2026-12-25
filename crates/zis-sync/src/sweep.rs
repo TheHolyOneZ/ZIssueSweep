@@ -41,6 +41,13 @@ fn stop(e: GhError) -> Stop {
     }
 }
 
+fn local(e: zis_store::StoreError) -> Stop {
+    match e {
+        zis_store::StoreError::StaleEpoch => Stop::Cancelled,
+        other => Stop::Account(GhError::Local(other.to_string())),
+    }
+}
+
 impl Engine {
     pub async fn sweep(self: &Arc<Self>, full: bool) -> Result<SyncReport, ApiError> {
         if full {
@@ -175,12 +182,7 @@ impl Ctx<'_> {
     async fn run(&mut self) -> Result<(), Stop> {
         self.rt.client.probe_caps(self.cancel()).await;
         self.discover().await?;
-        let repos = self
-            .engine
-            .store
-            .sync_repos(self.account)
-            .await
-            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+        let repos = self.engine.store.sync_repos(self.account).await.map_err(local)?;
         let dirty = self.probe(&repos).await?;
         self.fetch(&repos, &dirty).await?;
         self.reconcile(&repos, &dirty).await?;
@@ -231,7 +233,7 @@ impl Ctx<'_> {
                 settings.include_archived,
             )
             .await
-            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+            .map_err(local)?;
         let now = zis_store::now_ms().to_string();
         let _ = self.engine.store.raw_write(move |c| zis_store::settings::kv_set(c, &key, &now)).await;
         Ok(())
@@ -317,11 +319,7 @@ impl Ctx<'_> {
                     message,
                 });
             }
-            self.engine
-                .store
-                .record_probe(records)
-                .await
-                .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+            self.engine.store.record_probe(records).await.map_err(local)?;
             done += n;
             self.report.repos_checked += n;
             self.engine.progress(SyncPhase::Probe, done, total, Some("Checking for changes".into()));
@@ -568,7 +566,7 @@ impl Ctx<'_> {
                 Some("done"),
             )
             .await
-            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+            .map_err(local)?;
         let _ = self.engine.store.set_reconciled(repo.id).await;
         Ok(())
     }
@@ -715,7 +713,7 @@ impl Ctx<'_> {
             .store
             .participant_repos(self.account, self.host(), repos, allow_new)
             .await
-            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+            .map_err(local)?;
         let mut by_repo: HashMap<RepoId, Vec<RemoteItem>> = HashMap::new();
         for (repo, item) in hits {
             if let Some(Participation::Tracked(id)) = tracked.get(&repo.node_id) {
@@ -770,12 +768,7 @@ impl Ctx<'_> {
         if !settings.track_participating {
             return Ok(());
         }
-        let account = self
-            .engine
-            .store
-            .account(self.account)
-            .await
-            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+        let account = self.engine.store.account(self.account).await.map_err(local)?;
         if !account.notifications_ok {
             return Ok(());
         }
@@ -836,7 +829,7 @@ impl Ctx<'_> {
                     .store
                     .participant_repos(self.account, self.host(), vec![repo], true)
                     .await
-                    .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+                    .map_err(local)?;
                 let repo_id = match tracked.get(&repo_node) {
                     Some(Participation::Tracked(id)) => *id,
                     _ => match self.engine.store.repo_for_node(self.host(), repo_node).await {
@@ -880,12 +873,7 @@ impl Ctx<'_> {
     }
 
     async fn signals(&mut self) -> Result<(), Stop> {
-        let account = self
-            .engine
-            .store
-            .account(self.account)
-            .await
-            .map_err(|e| Stop::Account(GhError::Decode(e.to_string())))?;
+        let account = self.engine.store.account(self.account).await.map_err(local)?;
         let (last_modified, _) = self.engine.store.notif_state(self.account).await.unwrap_or((None, None));
         let resp = match self.rt.client.notifications(last_modified.as_deref(), self.cancel()).await {
             Ok(r) => {

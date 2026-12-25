@@ -36,7 +36,7 @@ export function Select<T extends string>({
           aria-label={`${label}: ${current?.label ?? value}`}
           aria-haspopup="listbox"
           className={cn(
-            "group/sel flex items-center gap-2 rounded-sm bg-sunken pr-2 pl-2.5 text-left text-text-1 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--line-3)] data-[open]:shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+            "group/sel flex items-center gap-2 rounded-sm bg-sunken pr-2 pl-2.5 text-left text-text-1 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--line-3)] data-[open]:shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
             size === "sm" ? "h-7 text-xs" : "h-8 text-sm",
             className,
           )}
@@ -101,7 +101,7 @@ export function NumberField({
   return (
     <div
       className={cn(
-        "flex h-8 items-stretch overflow-hidden rounded-sm bg-sunken shadow-[inset_0_0_0_1px_var(--line-2)] focus-within:shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+        "flex h-8 items-stretch overflow-hidden rounded-sm bg-sunken shadow-[inset_0_0_0_1px_var(--line-2)] focus-within:shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
         className,
       )}
     >
@@ -195,7 +195,7 @@ function Column({
           className={cn(
             "num h-7 shrink-0 rounded-xs text-sm transition-colors",
             v === picked
-              ? "bg-signal font-[650] text-signal-ink"
+              ? "bg-text-1 font-[650] text-ground"
               : "text-text-2 hover:bg-hover hover:text-text-1",
           )}
         >
@@ -235,7 +235,7 @@ export function TimeField({
           disabled={disabled}
           aria-label={`${label}: ${pad(h)}:${pad(m)}`}
           className={cn(
-            "num flex items-center gap-1.5 rounded-sm bg-sunken px-2 text-text-1 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--line-3)] disabled:opacity-40 disabled:hover:shadow-[inset_0_0_0_1px_var(--line-2)] data-[open]:shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+            "num flex items-center gap-1.5 rounded-sm bg-sunken px-2 text-text-1 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--line-3)] disabled:opacity-40 disabled:hover:shadow-[inset_0_0_0_1px_var(--line-2)] data-[open]:shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
             size === "sm" ? "h-6 text-xs" : "h-8 text-sm",
           )}
         >
@@ -337,7 +337,7 @@ export function Slider({
       >
         <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-sunken shadow-[inset_0_0_0_1px_var(--line-2)]" />
         <span
-          className="absolute top-1/2 left-0 h-1.5 -translate-y-1/2 rounded-full bg-signal"
+          className="absolute top-1/2 left-0 h-1.5 -translate-y-1/2 rounded-full bg-text-2"
           style={{ width: `${pct}%` }}
         />
         <span

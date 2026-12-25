@@ -1,13 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccounts, useSettings, useSyncState } from "@/data/hooks";
 import { commands } from "@/data/ipc";
 import { liveBudget, refillNote } from "@/lib/budget";
 import { agoLong, until } from "@/lib/time";
-import { gsap } from "@/motion/gsap";
-import { moving } from "@/motion/level";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
-import { cn } from "@/ui/cx";
 import { Popover } from "@/ui/Popover";
 import { Ticks } from "@/ui/Ticks";
 
@@ -35,38 +32,15 @@ export function SyncDial() {
   const { data: settings } = useSettings();
   const { data: accounts } = useAccounts();
   const now = useNow();
-  const beam = useRef<SVGGElement>(null);
-  const spin = useRef<gsap.core.Tween | null>(null);
   const running = !!sync?.running;
-
-  useLayoutEffect(() => {
-    if (!beam.current) return;
-    if (running && moving()) {
-      spin.current = gsap.to(beam.current, {
-        rotation: "+=360",
-        svgOrigin: "14 14",
-        duration: 1.4,
-        ease: "none",
-        repeat: -1,
-      });
-    } else {
-      spin.current?.kill();
-      spin.current = null;
-      if (moving()) gsap.to(beam.current, { rotation: 0, svgOrigin: "14 14", duration: 0.5, ease: "sweep" });
-      else gsap.set(beam.current, { rotation: 0, svgOrigin: "14 14" });
-    }
-    return () => {
-      spin.current?.kill();
-    };
-  }, [running]);
 
   const interval = (settings?.sweepIntervalMin ?? 5) * 60_000;
   const nextAt = sync?.nextAt ?? null;
   const idleFrac = nextAt ? Math.max(0, Math.min(1, 1 - (nextAt - now) / interval)) : 0;
   const frac = running ? (sync?.total ? sync.done / sync.total : 0) : idleFrac;
-  const TICKS = 24;
-  const lit = Math.round(frac * TICKS);
   const errors = sync?.last?.errors.length ?? 0;
+  const accountErrors = sync?.last?.errors.filter((e) => !e.repo) ?? [];
+  const repoErrors = sync?.last?.errors.filter((e) => e.repo) ?? [];
   const label = running
     ? `${PHASE[sync?.phase ?? "fetch"]}${sync?.total ? `, ${sync.done} of ${sync.total}` : ""}`
     : nextAt
@@ -83,47 +57,34 @@ export function SyncDial() {
           aria-label={label}
           title={label}
           data-action="app.sweepNow"
-          className="group/dial chrome flex h-8 items-center gap-2 rounded-sm pr-2.5 pl-1 text-xs text-text-2 hover:bg-hover hover:text-text-1 data-[open]:bg-hover"
+          className="group/dial chrome flex h-8 items-center gap-2 rounded-sm px-2 text-xs text-text-2 hover:bg-hover hover:text-text-1 data-[open]:bg-hover"
         >
-          <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden>
-            {Array.from({ length: TICKS }, (_, i) => {
-              const a = (i / TICKS) * Math.PI * 2 - Math.PI / 2;
-              const r1 = i % 6 === 0 ? 9.6 : 10.6;
-              return (
-                <line
-                  key={i}
-                  x1={14 + Math.cos(a) * r1}
-                  y1={14 + Math.sin(a) * r1}
-                  x2={14 + Math.cos(a) * 12.6}
-                  y2={14 + Math.sin(a) * 12.6}
-                  strokeWidth={1.3}
-                  stroke={i < lit ? "var(--signal)" : "var(--line-3)"}
-                  style={{ transition: "stroke 300ms" }}
-                />
-              );
-            })}
-            <circle cx="14" cy="14" r="7.2" fill="none" stroke="var(--line-2)" strokeWidth="1" />
-            <g ref={beam}>
-              <path
-                d="M14 14 L14 6.2 A7.8 7.8 0 0 1 19.5 8.5 Z"
-                fill="var(--signal)"
-                fillOpacity={running ? 0.32 : 0.14}
-              />
-              <line x1="14" y1="14" x2="14" y2="6.4" stroke="var(--signal)" strokeWidth="1.5" />
-            </g>
-            <circle cx="14" cy="14" r="1.4" fill="var(--signal)" />
+          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden>
+            <circle cx="9" cy="9" r="6.5" fill="none" stroke="var(--line-3)" strokeWidth="2" />
+            <circle
+              cx="9"
+              cy="9"
+              r="6.5"
+              fill="none"
+              stroke={running ? "var(--text-1)" : "var(--text-3)"}
+              strokeWidth="2"
+              pathLength={1}
+              strokeDasharray={`${Math.max(0.02, frac)} 1`}
+              transform="rotate(-90 9 9)"
+              style={{ transition: "stroke-dasharray 300ms" }}
+            />
             {errors > 0 && !running && (
               <circle
-                cx="22.5"
-                cy="5.5"
-                r="2.4"
+                cx="14.5"
+                cy="3.5"
+                r="3"
                 fill="var(--danger)"
                 stroke="var(--ground)"
-                strokeWidth="1.2"
+                strokeWidth="1.5"
               />
             )}
           </svg>
-          <span className="num hidden min-w-[54px] text-left [font-stretch:88%] lg:inline">
+          <span className="num hidden min-w-7 text-left min-[1020px]:inline">
             {running ? `${Math.round(frac * 100)}%` : nextAt ? until(nextAt, now) : ""}
           </span>
         </button>
@@ -143,7 +104,7 @@ export function SyncDial() {
                   : "Not swept yet"}
             </div>
           </div>
-          <Ticks value={frac} count={40} tone={running ? "signal" : "text"} />
+          <Ticks value={frac} count={40} tone="text" />
           {sync?.last && !running && (
             <dl className="grid grid-cols-3 gap-2 text-xs">
               {[
@@ -151,7 +112,7 @@ export function SyncDial() {
                 ["Fetched", sync.last.reposFetched],
                 ["New comments", sync.last.newComments],
               ].map(([k, v]) => (
-                <div key={k as string} className="rounded-sm bg-sunken px-2 py-1.5">
+                <div key={k as string} className="py-0.5">
                   <dd className="counter text-lg text-text-1">{v}</dd>
                   <dt className="text-text-3">{k}</dt>
                 </div>
@@ -161,11 +122,23 @@ export function SyncDial() {
           {errors > 0 && (
             <div className="rounded-sm bg-[color-mix(in_oklab,var(--danger)_10%,transparent)] px-2.5 py-2 text-xs text-text-2">
               <div className="font-[600] text-danger">
-                {errors === 1 ? "1 repo couldn't be swept" : `${errors} repos couldn't be swept`}
+                {accountErrors.length
+                  ? "The last sweep stopped early"
+                  : errors === 1
+                    ? "1 repo couldn't be swept"
+                    : `${errors} repos couldn't be swept`}
               </div>
-              {sync?.last?.errors.slice(0, 3).map((e, i) => (
+              {accountErrors.slice(0, 2).map((e, i) => (
+                <div key={i} className="mt-1 break-words">
+                  <b className="font-[600] text-text-1">
+                    {accounts?.find((a) => a.id === e.accountId)?.login ?? "Account"}
+                  </b>{" "}
+                  {e.message}
+                </div>
+              ))}
+              {repoErrors.slice(0, 3).map((e, i) => (
                 <div key={i} className="mt-1 truncate">
-                  <span className="mono text-text-1">{e.repo ?? "account"}</span> {e.message}
+                  <b className="font-[600] text-text-1">{e.repo}</b> {e.message}
                 </div>
               ))}
             </div>
@@ -230,24 +203,5 @@ export function SyncDial() {
         </div>
       )}
     </Popover>
-  );
-}
-
-export function SyncLine() {
-  const { data: sync } = useSyncState();
-  const frac = sync?.running && sync.total ? sync.done / sync.total : 0;
-  return (
-    <div
-      aria-hidden
-      className={cn(
-        "pointer-events-none absolute inset-x-0 bottom-0 h-px transition-opacity duration-300",
-        sync?.running ? "opacity-100" : "opacity-0",
-      )}
-    >
-      <div
-        className="h-full bg-signal transition-[width] duration-300 ease-[var(--ease-sweep)]"
-        style={{ width: `${Math.max(4, frac * 100)}%` }}
-      />
-    </div>
   );
 }

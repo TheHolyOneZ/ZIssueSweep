@@ -34,7 +34,7 @@ function ListOrder({ section, title }: { section: ListSection; title: string }) 
     const el = root.current;
     if (!el) return;
     const line = document.createElement("div");
-    line.className = "pointer-events-none absolute inset-x-2 z-[5] h-0.5 rounded-full bg-signal opacity-0";
+    line.className = "pointer-events-none absolute inset-x-2 z-[5] h-0.5 rounded-full bg-text-1 opacity-0";
     el.appendChild(line);
     const drags: Draggable[] = [];
     for (const row of el.querySelectorAll<HTMLElement>("[data-list-row]")) {
@@ -111,7 +111,7 @@ function ListOrder({ section, title }: { section: ListSection; title: string }) 
             </span>
             <Icon name={def.icon} size={16} className={hidden ? "text-text-4" : "text-text-3"} />
             <span className="min-w-0 flex-1 truncate text-sm font-[550] text-text-1">{def.label}</span>
-            {def.id === firstVisible && <span className="text-xs text-signal-text">Opens first</span>}
+            {def.id === firstVisible && <span className="text-xs text-text-2">Opens first</span>}
             <IconButton
               icon="chevronUp"
               label={`Move ${def.label} up`}

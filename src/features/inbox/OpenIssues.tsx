@@ -7,7 +7,7 @@ import { listRef } from "@/features/item/listref";
 import { narrowed, useActiveRecipe, useQueue } from "@/features/plan/data";
 import { QueueView } from "@/features/plan/QueueView";
 import { RecipeMenu } from "@/features/plan/Recipes";
-import { FlapCount, SectionTitle } from "@/ui/Flair";
+import { Count, SectionTitle } from "@/ui/Flair";
 import { IconButton } from "@/ui/IconButton";
 import { BulkBar } from "./BulkBar";
 import { FilterBar } from "./FilterBar";
@@ -33,10 +33,11 @@ export function OpenIssuesPane() {
 
   return (
     <section aria-label="Open issues" className="relative flex h-full min-w-0 flex-col">
-      <header className="chrome flex shrink-0 flex-col gap-3 px-4 pt-4 pb-3">
+      <header className="chrome flex shrink-0 flex-col gap-2.5 px-4 pt-3.5 pb-3">
         <div className="flex min-h-9 items-center gap-3">
-          <SectionTitle text="Open issues" className="min-w-0 flex-1" />
-          <FlapCount value={queue?.total ?? 0} size={18} />
+          <SectionTitle text="Open issues" className="min-w-0" />
+          <Count value={queue?.total ?? 0} />
+          <span className="flex-1" />
           <IconButton
             icon="calendar"
             label="Auto-plan the coming days"

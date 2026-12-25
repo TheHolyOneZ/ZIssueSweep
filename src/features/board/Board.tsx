@@ -38,19 +38,19 @@ function Card({ item, open, onOpen }: { item: ItemSummary; open: boolean; onOpen
       onKeyDown={(e) => e.key === "Enter" && onOpen()}
       style={hueVars(item.repoHue)}
       className={cn(
-        "group/card relative flex cursor-grab flex-col gap-1.5 rounded-md bg-raised px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--line-1)] transition-shadow active:cursor-grabbing",
+        "group/card relative flex cursor-grab flex-col gap-1.5 rounded-md bg-raised px-3 py-2.5 transition-shadow active:cursor-grabbing",
         open
-          ? "shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]"
+          ? "shadow-[inset_0_0_0_1.5px_var(--focus-line)]"
           : "hover:shadow-[inset_0_0_0_1px_var(--line-3)]",
       )}
     >
       <div className="flex items-center gap-2">
-        <StateIcon item={item} size={14} />
-        <span className="mono min-w-0 flex-1 truncate text-[11px]">
-          <span className="repo-hue">{item.repoFullName.split("/")[1]}</span>
+        {item.unread !== "none" && <span role="img" aria-label="Unread" data-lit="" className="lamp" />}
+        <span className="ref min-w-0 flex-1 truncate text-text-2">
+          {item.repoFullName.split("/")[1]}
           <span className="text-text-3"> #{item.number}</span>
         </span>
-        {item.unread !== "none" && <span className="size-1.5 rounded-full bg-signal" />}
+        <StateIcon item={item} size={14} quiet />
         <span className="num text-[11px] text-text-3">{ago(item.updatedAt)}</span>
       </div>
       <div
@@ -217,7 +217,7 @@ function Columns({ board }: { board: Board }) {
 
   if (isPending)
     return (
-      <div className="flex gap-4 px-8">
+      <div className="flex gap-3 px-6">
         {[0, 1, 2, 3].map((i) => (
           <Skeleton key={i} className="h-96 w-[300px] shrink-0" />
         ))}
@@ -225,19 +225,19 @@ function Columns({ board }: { board: Board }) {
     );
   if (!data) return null;
   return (
-    <div ref={root} className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-8 pb-6">
+    <div ref={root} className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-6 pb-5">
       {data.columns.map((col) => (
         <section
           key={col.key}
           data-column={col.key}
           aria-label={col.title}
-          className="flex w-[300px] shrink-0 flex-col rounded-lg bg-ground/60 shadow-[inset_0_0_0_1px_var(--line-1)] transition-[box-shadow,background-color] duration-150 data-[over=1]:bg-signal-soft data-[over=1]:shadow-[inset_0_0_0_1px_var(--signal-line)]"
+          className="flex w-[300px] shrink-0 flex-col rounded-lg bg-ground/70 shadow-[inset_0_0_0_1px_var(--edge)] transition-colors duration-150 data-[over=1]:bg-press"
         >
           <header className="chrome flex h-11 shrink-0 items-center gap-2 px-3.5">
             {col.color ? (
-              <span className="size-2.5 rounded-[3px]" style={{ background: `#${col.color}` }} />
+              <span className="size-2.5 rounded-full" style={{ background: `#${col.color}` }} />
             ) : col.key === "none" ? (
-              <span aria-hidden className="size-2.5 rounded-[3px] border border-dashed border-text-4" />
+              <span aria-hidden className="size-2.5 rounded-full border border-dashed border-text-4" />
             ) : (
               <Icon name="board" size={13} className="text-text-3" />
             )}
@@ -432,9 +432,9 @@ export function BoardScreen() {
     position: boards?.length ?? 0,
   });
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel">
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <header className="chrome flex shrink-0 flex-col gap-4 px-8 pt-8 pb-5">
+        <header className="chrome flex shrink-0 flex-col gap-3 px-6 pt-5 pb-4">
           <div className="flex items-center gap-3">
             <SectionTitle text={board?.name ?? "Board"} className="flex-1" />
             {board && (
@@ -459,10 +459,10 @@ export function BoardScreen() {
                   aria-selected={board?.id === b.id}
                   onClick={() => go({ board: b.id, item: null })}
                   className={cn(
-                    "h-7 rounded-full px-3 text-xs font-[550] transition-[background-color,color,box-shadow] duration-150",
+                    "h-7 rounded-sm px-2.5 text-xs font-[550] transition-colors duration-150",
                     board?.id === b.id
-                      ? "bg-signal-soft text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]"
-                      : "text-text-2 shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-text-1",
+                      ? "bg-text-1 text-ground"
+                      : "text-text-2 hover:bg-hover hover:text-text-1",
                   )}
                 >
                   {b.name}
@@ -488,7 +488,7 @@ export function BoardScreen() {
         )}
       </div>
       {route.item != null && (
-        <aside className="flex w-[min(560px,45%)] shrink-0 flex-col border-l border-line-1 bg-panel">
+        <aside className="flex w-[min(560px,45%)] shrink-0 flex-col reading">
           <DetailPane id={route.item} />
         </aside>
       )}

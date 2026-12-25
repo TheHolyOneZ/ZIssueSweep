@@ -195,13 +195,13 @@ function DeviceFlow({
         type="button"
         onClick={() => copyText(flow.userCode, "Code copied")}
         title="Copy the code"
-        className="group/code flex items-center gap-4 rounded-md bg-sunken px-5 py-3 shadow-[inset_0_0_0_1px_var(--signal-line)]"
+        className="group/code flex items-center gap-4 rounded-md bg-sunken px-5 py-3 shadow-[inset_0_0_0_1px_var(--line-3)]"
       >
-        <span className="mono text-[28px] font-[600] tracking-[0.2em] text-signal-text">{flow.userCode}</span>
+        <span className="mono text-[28px] font-[600] tracking-[0.2em] text-text-1">{flow.userCode}</span>
         <Icon name="copy" size={16} className="text-text-3 group-hover/code:text-text-1" />
       </button>
       <div className="flex items-center gap-3 text-sm text-text-3">
-        <span className="size-2 animate-pulse rounded-full bg-signal" />
+        <span className="size-2 animate-pulse rounded-full bg-text-2" />
         Waiting for GitHub to confirm
         <Button size="sm" tone="quiet" icon="external" onClick={() => openExternal(flow.verificationUri)}>
           Open the page again
@@ -265,7 +265,7 @@ function OauthSetup({
             note="GitHub asks for one, but this kind of sign-in never uses it."
           />
           <div className="flex items-center gap-2">
-            <span className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-signal text-signal-ink">
+            <span className="grid size-4 shrink-0 place-items-center rounded-xs bg-text-1 text-ground">
               <Icon name="check" size={11} />
             </span>
             <span>

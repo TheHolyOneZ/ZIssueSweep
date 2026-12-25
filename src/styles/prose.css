@@ -34,10 +34,9 @@
 .prose h3,
 .prose h4 {
   margin: 1.2em 0 0.5em;
-  font-weight: 680;
-  font-stretch: 82%;
-  line-height: 1.2;
-  letter-spacing: -0.005em;
+  font-weight: 640;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
 }
 
 .prose h1 {
@@ -57,9 +56,9 @@
 }
 
 .prose a {
-  color: var(--signal-text);
+  color: var(--done);
   text-decoration: underline;
-  text-decoration-color: var(--signal-line);
+  text-decoration-color: color-mix(in oklab, var(--done) 40%, transparent);
   text-underline-offset: 2px;
 }
 
@@ -106,7 +105,7 @@
 }
 
 .prose li.task-list-item input:checked {
-  background: var(--signal);
+  background: var(--text-2);
   box-shadow: none;
 }
 
@@ -115,7 +114,7 @@
   width: 8px;
   height: 4.5px;
   margin-top: -2px;
-  border: solid var(--signal-ink);
+  border: solid var(--page);
   border-width: 0 0 1.8px 1.8px;
   transform: rotate(-45deg);
 }
@@ -125,16 +124,16 @@
   font-stretch: 88%;
   font-size: 0.82em;
   padding: 0.12em 0.36em;
-  border-radius: 4px;
-  background: var(--sunken);
-  box-shadow: inset 0 0 0 1px var(--line-1);
+  border-radius: var(--radius-xs);
+  background: color-mix(in oklab, var(--ground) 75%, var(--page));
+  box-shadow: inset 0 0 0 1px var(--edge);
 }
 
 .prose pre {
   padding: 12px 14px;
-  border-radius: 6px;
-  background: var(--sunken);
-  box-shadow: inset 0 0 0 1px var(--line-1);
+  border-radius: var(--radius-sm);
+  background: color-mix(in oklab, var(--ground) 75%, var(--page));
+  box-shadow: inset 0 0 0 1px var(--edge);
   overflow-x: auto;
   font-size: 13px;
   line-height: 1.55;
@@ -269,15 +268,15 @@
 [data-theme="night"] {
   --sh-foreground: var(--text-1);
   --sh-background: transparent;
-  --sh-token-constant: #8fc1ff;
-  --sh-token-string: #9fe0b8;
-  --sh-token-comment: #5d6779;
-  --sh-token-keyword: #ffb64d;
-  --sh-token-parameter: #e7eaf0;
-  --sh-token-function: #c7d6ff;
+  --sh-token-constant: #a9c4ff;
+  --sh-token-string: #9fdcb8;
+  --sh-token-comment: #929d9b;
+  --sh-token-keyword: #f0a6b8;
+  --sh-token-parameter: #eef2f0;
+  --sh-token-function: #d5cdf5;
   --sh-token-string-expression: #9fe0b8;
-  --sh-token-punctuation: #8a94a6;
-  --sh-token-link: #ffb020;
+  --sh-token-punctuation: #9aa5a3;
+  --sh-token-link: #a9c4ff;
   --sh-token-inserted: var(--open);
   --sh-token-deleted: var(--danger);
   --sh-token-changed: var(--done);
@@ -286,11 +285,11 @@
 [data-tone="light"] {
   --sh-token-constant: #1f5fbf;
   --sh-token-string: #11734a;
-  --sh-token-comment: #8a93a3;
-  --sh-token-keyword: #9a5a00;
-  --sh-token-parameter: #0e141f;
+  --sh-token-comment: #5f6d69;
+  --sh-token-keyword: #a02353;
+  --sh-token-parameter: #111a18;
   --sh-token-function: #1d6b8a;
   --sh-token-string-expression: #11734a;
   --sh-token-punctuation: #5b6779;
-  --sh-token-link: #9a5a00;
+  --sh-token-link: #1f5fbf;
 }

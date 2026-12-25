@@ -16,7 +16,7 @@ import { Button } from "@/ui/Button";
 import { Combo } from "@/ui/Combo";
 import { Segmented } from "@/ui/Controls";
 import { Empty, Skeleton } from "@/ui/Empty";
-import { FlapCount, SectionTitle } from "@/ui/Flair";
+import { Count, SectionTitle } from "@/ui/Flair";
 import { IconButton } from "@/ui/IconButton";
 import { Popover } from "@/ui/Popover";
 import { TargetLock } from "@/ui/TargetLock";
@@ -206,10 +206,11 @@ export function ListPane() {
 
   return (
     <section aria-label={title} className="relative flex h-full min-w-0 flex-col">
-      <header className="chrome flex shrink-0 flex-col gap-3 px-4 pt-4 pb-3">
+      <header className="chrome flex shrink-0 flex-col gap-2.5 px-4 pt-3.5 pb-3">
         <div className="flex min-h-9 items-center gap-3">
-          <SectionTitle text={title} className="min-w-0 flex-1" />
-          <FlapCount value={total} size={18} />
+          <SectionTitle text={title} className="min-w-0" />
+          <Count value={total} lit={route.lens === "inbox" || route.lens === "review"} />
+          <span className="flex-1" />
           {route.lens === "inbox" && total > 0 && (
             <IconButton
               icon="sweep"
@@ -357,7 +358,7 @@ export function ListPane() {
       <BulkBar />
       {list.isFetching && !list.isPending && (
         <span aria-hidden className="absolute top-0 right-4 left-4 h-px overflow-hidden">
-          <span className="block h-full w-1/3 animate-[zis-scan_1s_linear_infinite] bg-signal-line" />
+          <span className="block h-full w-1/3 animate-[zis-scan_1s_linear_infinite] bg-text-3" />
         </span>
       )}
     </section>

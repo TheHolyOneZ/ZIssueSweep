@@ -34,11 +34,7 @@ function Checks({ item }: { item: ItemSummary }) {
   if (!pr) return null;
   return (
     <span className="flex items-center gap-1.5">
-      {pr.draft && (
-        <span className="rounded-xs bg-sunken px-1.5 text-[11px] font-[600] text-idle shadow-[inset_0_0_0_1px_var(--line-2)]">
-          Draft
-        </span>
-      )}
+      {pr.draft && <span className="text-xs font-[550] text-text-3">Draft</span>}
       {pr.reviewDecision === "approved" && (
         <Icon name="approve" size={14} className="text-open" aria-label="Approved" />
       )}
@@ -55,7 +51,7 @@ function Checks({ item }: { item: ItemSummary }) {
         <span
           role="img"
           aria-label="Checks running"
-          className="size-2 rounded-full bg-pending shadow-[0_0_0_3px_color-mix(in_oklab,var(--pending)_20%,transparent)]"
+          className="size-2 animate-pulse rounded-full bg-pending"
         />
       )}
     </span>
@@ -71,7 +67,7 @@ function Signals({ item }: { item: ItemSummary }) {
           title="Someone is waiting on a reply"
         >
           <Icon name="reply" size={13} />
-          <span className="hidden [font-stretch:88%] @[440px]:inline">Your turn</span>
+          <span className="hidden @[400px]:inline">Your turn</span>
         </span>
       )}
       {item.mentioned && (
@@ -110,6 +106,7 @@ export const Row = memo(function Row({
   const drag = useRef<{ x: number; y: number; dx: number; active: boolean; id: number } | null>(null);
   const unread = item.unread !== "none";
   const [owner, repo] = item.repoFullName.split("/");
+  const ref = hideRepo ? "" : showOwner ? `${owner}/${repo} ` : `${repo} `;
   const compact = density === "compact";
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -197,12 +194,12 @@ export const Row = memo(function Row({
       <div
         ref={inner}
         className={cn(
-          "relative flex h-full gap-2.5 rounded-md pr-3 pl-2 transition-colors duration-150",
+          "relative flex h-full gap-2.5 rounded-md pr-3 pl-2.5 transition-colors duration-150",
           compact ? "items-center" : "items-start pt-2.5",
           selected
-            ? "bg-signal-soft"
+            ? "bg-[color-mix(in_oklab,var(--text-1)_14%,var(--panel))]"
             : open
-              ? "bg-raised shadow-[inset_0_0_0_1px_var(--line-1)]"
+              ? "bg-raised"
               : focused
                 ? "bg-hover"
                 : "group-hover/row:bg-hover",
@@ -213,7 +210,7 @@ export const Row = memo(function Row({
           aria-hidden
           className="pointer-events-none absolute inset-y-0 w-px bg-signal opacity-0 shadow-[0_0_10px_2px_var(--signal-soft)]"
         />
-        <span className={cn("relative grid w-4 shrink-0 place-items-center", compact ? "h-5" : "h-4")}>
+        <span className="relative grid h-5 w-4 shrink-0 place-items-center">
           {selecting || selected ? (
             <Checkbox checked={selected} onChange={() => onToggle(item.id)} label="Select" />
           ) : (
@@ -221,13 +218,13 @@ export const Row = memo(function Row({
               {unread && (
                 <span
                   role="img"
-                  className="relative size-[7px] rounded-full bg-signal group-hover/row:opacity-0"
-                  aria-label="Unread"
-                >
-                  {fresh && (
-                    <span className="absolute inset-0 rounded-full bg-signal [animation:zis-ping_1.4s_var(--ease-sweep)_2]" />
+                  data-lit=""
+                  className={cn(
+                    "lamp group-hover/row:opacity-0",
+                    fresh && "[animation:zis-strike_900ms_ease-out_1]",
                   )}
-                </span>
+                  aria-label="Unread"
+                />
               )}
               <span className="absolute inset-0 grid place-items-center opacity-0 group-hover/row:opacity-100">
                 <Checkbox checked={false} onChange={() => onToggle(item.id)} label="Select" />
@@ -235,12 +232,12 @@ export const Row = memo(function Row({
             </>
           )}
         </span>
-        <StateIcon item={item} size={16} className={compact ? "" : "mt-px"} />
         {compact ? (
           <div className="flex min-w-0 flex-1 items-center gap-3">
+            <StateIcon item={item} size={15} quiet />
             <span
               className={cn(
-                "min-w-0 flex-1 truncate text-sm",
+                "-ml-1 min-w-0 flex-1 truncate text-sm",
                 unread ? "font-[620] text-text-1" : "text-text-2",
               )}
             >
@@ -250,11 +247,8 @@ export const Row = memo(function Row({
               <LabelRow labels={item.labels} max={1} />
             </span>
             <Signals item={item} />
-            <span className="mono shrink-0 truncate text-[11px] repo-hue opacity-90">
-              {!hideRepo && repo}
-              <span className="text-text-3">
-                {hideRepo ? "" : " "}#{item.number}
-              </span>
+            <span className="ref shrink-0 truncate text-text-3">
+              {!hideRepo && `${repo} `}#{item.number}
             </span>
             <span
               className="num w-8 shrink-0 text-right text-xs text-text-3"
@@ -265,36 +259,31 @@ export const Row = memo(function Row({
           </div>
         ) : (
           <div className="flex min-w-0 flex-1 flex-col">
-            <div className="flex h-4 items-center gap-2">
-              <span className="mono min-w-0 truncate text-[11px] leading-4">
-                {!hideRepo && (
-                  <>
-                    {showOwner && <span className="text-text-3">{owner}/</span>}
-                    <span className="repo-hue">{repo} </span>
-                  </>
-                )}
-                <span className="text-text-3">#{item.number}</span>
-              </span>
-              <span className="flex-1" />
-              <Signals item={item} />
+            <div className="flex h-5 items-baseline gap-3">
               <span
-                className="num w-7 shrink-0 text-right text-xs text-text-3"
-                title={fullDate(item.updatedAt)}
+                className={cn(
+                  "min-w-0 flex-1 truncate text-[14.5px] leading-5",
+                  unread ? "font-[640] text-text-1" : "font-[480] text-text-2",
+                  open && "text-text-1",
+                )}
               >
+                {item.title}
+              </span>
+              <span className="num shrink-0 text-xs text-text-3" title={fullDate(item.updatedAt)}>
                 {ago(item.updatedAt)}
               </span>
             </div>
-            <div
-              className={cn(
-                "mt-1 truncate text-[14.5px] leading-5",
-                unread ? "font-[620] text-text-1" : "font-[450] text-text-2",
-              )}
-            >
-              {item.title}
-            </div>
-            <div className="mt-1.5 flex h-5 min-w-0 items-center gap-2">
-              <LabelRow labels={item.labels} max={2} />
-              <span className="min-w-0 flex-1 truncate text-[13px] text-text-3">{item.snippet}</span>
+            <div className="h-5 truncate text-[13px] leading-5 text-text-3">{item.snippet}</div>
+            <div className="mt-0.5 flex h-5 min-w-0 items-center gap-2">
+              <StateIcon item={item} size={14} quiet />
+              <span className="ref -ml-0.5 min-w-0 truncate text-text-2">
+                {ref}
+                <span className="text-text-3">#{item.number}</span>
+              </span>
+              <span className="flex min-w-0 flex-1">
+                <LabelRow labels={item.labels} fit />
+              </span>
+              <Signals item={item} />
               {item.assignees.length > 0 && <AvatarStack actors={item.assignees} size={18} max={2} />}
             </div>
           </div>

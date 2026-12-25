@@ -135,7 +135,7 @@ export function SnippetsPanel() {
               <button type="button" onClick={() => setEditing(s)} className="min-w-0 flex-1 text-left">
                 <div className="flex items-center gap-2">
                   <span className="font-[650] text-text-1">{s.name}</span>
-                  {s.shortcut && <span className="mono text-xs text-signal-text">;{s.shortcut}</span>}
+                  {s.shortcut && <span className="mono text-xs text-text-1">;{s.shortcut}</span>}
                 </div>
                 <p className="mt-1 line-clamp-2 text-[13px] text-text-3">{s.body}</p>
               </button>

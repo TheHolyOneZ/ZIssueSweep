@@ -75,7 +75,7 @@ export function Section({
     <section className="mb-10">
       <header className="mb-2 flex items-end gap-4">
         <div className="flex-1">
-          <h2 className="text-lg font-[680] text-text-1 [font-stretch:82%]">{title}</h2>
+          <h2 className="display text-[19px] text-text-1">{title}</h2>
           {description && <p className="mt-1 max-w-[62ch] text-sm text-text-2">{description}</p>}
         </div>
         {action}
@@ -108,12 +108,10 @@ function TabButton({
       onClick={() => go({ tab: id }, { replace: true })}
       className={cn(
         "chrome flex h-8 items-center gap-2.5 rounded-sm px-2.5 text-left text-sm transition-colors",
-        active
-          ? "bg-raised text-text-1 shadow-[inset_0_0_0_1px_var(--line-1)]"
-          : "text-text-2 hover:bg-hover hover:text-text-1",
+        active ? "bg-raised font-[600] text-text-1" : "text-text-2 hover:bg-hover hover:text-text-1",
       )}
     >
-      <Icon ref={svg} name={icon} size={16} className={active ? "text-signal-text" : "text-text-3"} />
+      <Icon ref={svg} name={icon} size={16} className={active ? "text-text-1" : "text-text-3"} />
       {label}
     </button>
   );
@@ -241,13 +239,13 @@ function Accounts() {
 }
 
 const PALETTES = {
-  night: { bg: "#0B1018", panel: "#131A26", line: "#2a3344", text: "#E7EAF0" },
-  blackout: { bg: "#000000", panel: "#07090D", line: "#222833", text: "#E7EAF0" },
-  dusk: { bg: "#1A1F29", panel: "#262D3B", line: "#414a5c", text: "#DFE3EA" },
-  forest: { bg: "#08110D", panel: "#132019", line: "#2b3d33", text: "#E3ECE6" },
-  contrast: { bg: "#000000", panel: "#000000", line: "#8a93a3", text: "#FFFFFF" },
-  day: { bg: "#EDF0F4", panel: "#FFFFFF", line: "#d5dbe4", text: "#0E141F" },
-  sepia: { bg: "#EBE3D3", panel: "#F7F1E5", line: "#d8ccb6", text: "#2B2116" },
+  night: { bg: "#0F1415", panel: "#1C2324", line: "#3a4546", text: "#EEF2F0" },
+  blackout: { bg: "#000000", panel: "#0A0D0D", line: "#2b3232", text: "#EEF2F0" },
+  dusk: { bg: "#242B2D", panel: "#323B3D", line: "#566164", text: "#EEF2F1" },
+  forest: { bg: "#0A1710", panel: "#14291E", line: "#33513f", text: "#E9F3EC" },
+  contrast: { bg: "#000000", panel: "#000000", line: "#98a2a0", text: "#FFFFFF" },
+  day: { bg: "#DDE4E1", panel: "#FBFCFB", line: "#c3cdc9", text: "#111A18" },
+  sepia: { bg: "#E4DAC7", panel: "#FAF5EB", line: "#d3c6ad", text: "#2A2015" },
 } as const;
 
 const THEMES: { value: Theme; label: string }[] = [
@@ -286,7 +284,7 @@ function ThemeCard({
       <span
         className={cn(
           "relative block h-[72px] w-[124px] overflow-hidden rounded-md ring-1 ring-line-2 transition-shadow group-hover/t:ring-line-3",
-          current === value && "ring-2 ring-signal ring-offset-2 ring-offset-panel group-hover/t:ring-signal",
+          current === value && "ring-2 ring-text-1 ring-offset-2 ring-offset-panel group-hover/t:ring-text-1",
         )}
       >
         <svg viewBox="0 0 124 72" className="absolute inset-0 h-full w-full" aria-hidden="true">
@@ -302,11 +300,22 @@ function ThemeCard({
             stroke={value === "contrast" ? t.line : undefined}
           />
           {half && <path d="M118 10 L118 66 L60 66 Z" fill={day.panel} />}
-          <rect x="6" y="10" width="8" height="8" rx="2" className="fill-signal" />
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <rect
+              key={i}
+              x={6 + i * 19}
+              y="4"
+              width="17"
+              height="2"
+              rx="0.5"
+              fill={i % 3 === 1 ? undefined : t.line}
+              className={i % 3 === 1 ? "fill-signal" : undefined}
+            />
+          ))}
           <rect x="27" y="18" width="38" height="4" rx="2" fill={t.text} opacity="0.85" />
           <rect x="27" y="28" width="60" height="3" rx="1.5" fill={t.line} />
           <rect x="27" y="36" width="48" height="3" rx="1.5" fill={t.line} />
-          <circle cx="30" cy="48" r="2.2" className="fill-signal" />
+          <rect x="27" y="46.5" width="6" height="3" rx="0.5" className="fill-signal" />
           <rect x="36" y="46.5" width="44" height="3" rx="1.5" fill={t.line} />
         </svg>
       </span>
@@ -339,12 +348,12 @@ function FocusPreview({ look }: { look: FocusStyle }) {
           rx="5.5"
           fill="none"
           strokeWidth="1.5"
-          className="stroke-signal-line"
+          className="stroke-text-2"
         />
       )}
       {look === "brackets" &&
         ["M3 9V4H8", "M56 4H61V9", "M61 19V24H56", "M8 24H3V19"].map((d) => (
-          <path key={d} d={d} fill="none" strokeWidth="1.5" className="stroke-signal" />
+          <path key={d} d={d} fill="none" strokeWidth="1.5" className="stroke-text-2" />
         ))}
     </svg>
   );
@@ -370,7 +379,7 @@ function Appearance({ s }: { s: FullSettings }) {
           />
         ))}
       </div>
-      <Row title="Signal color" hint="The color for unread items, focus and the main action.">
+      <Row title="Signal color" hint="What lights up: unread items, and anything waiting for you.">
         <Segmented
           label="Signal color"
           value={s.signal}
@@ -451,7 +460,7 @@ function Appearance({ s }: { s: FullSettings }) {
           ]}
         />
       </Row>
-      <Row title="Startup animation" hint="The radar lock-on when the app opens. Any key or click skips it.">
+      <Row title="Startup animation" hint="The lamp test when the app opens. Any key or click skips it.">
         <Switch
           label="Startup animation"
           checked={s.bootAnimation}
@@ -529,11 +538,7 @@ function Sound({ s }: { s: FullSettings }) {
                   : "text-text-3 hover:bg-hover hover:text-text-1",
               )}
             >
-              <Icon
-                name="volume"
-                size={14}
-                className={s.soundPack === p.value ? "text-signal-text" : undefined}
-              />
+              <Icon name="volume" size={14} className={s.soundPack === p.value ? "text-text-1" : undefined} />
               {p.label}
             </button>
           ))}
@@ -759,7 +764,7 @@ function Planning({ s }: { s: FullSettings }) {
                 className={cn(
                   "h-8 w-11 rounded-sm text-xs font-[600] transition-colors",
                   on
-                    ? "bg-signal-soft text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]"
+                    ? "bg-text-1 text-ground"
                     : "bg-sunken text-text-3 shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-text-1",
                 )}
               >
@@ -881,7 +886,7 @@ function ShortcutCapture({ value, onChange }: { value: string; onChange: (v: str
         onClick={() => setCapturing(true)}
         className={cn(
           "mono h-8 min-w-48 rounded-sm bg-sunken px-3 text-left text-xs shadow-[inset_0_0_0_1px_var(--line-2)]",
-          capturing && "text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]",
+          capturing && "text-text-1 shadow-[inset_0_0_0_1px_var(--focus-line)]",
         )}
       >
         {capturing ? "Press the keys" : value || "Not set"}
@@ -1125,11 +1130,7 @@ function About() {
                 onClick={() => openExternal(l.url)}
                 className="group/link flex w-full items-center gap-3 px-5 py-2.5 text-left transition-colors hover:bg-hover"
               >
-                <Icon
-                  name={l.icon}
-                  size={16}
-                  className="shrink-0 text-text-3 group-hover/link:text-signal-text"
-                />
+                <Icon name={l.icon} size={16} className="shrink-0 text-text-3 group-hover/link:text-text-1" />
                 <span className="flex-1 text-sm text-text-1">{l.title}</span>
                 <span className="mono truncate text-xs text-text-3">
                   {l.url.replace(/^https:\/\//, "").replace(/\/$/, "")}
@@ -1174,7 +1175,7 @@ export function SettingsScreen() {
   const { data: s } = useSettings();
   const tab = TABS.some((t) => t.id === route.tab) ? route.tab! : "appearance";
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
+    <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel">
       <div
         role="tablist"
         aria-label="Settings"

@@ -27,8 +27,8 @@ import { SparkHost } from "@/ui/Spark";
 import { Toasts } from "@/ui/Toasts";
 import { Boot } from "./Boot";
 import { installMouseFocusRelease } from "./focus";
+import { LampStrip } from "./LampStrip";
 import { go, useNav } from "./nav";
-import { Rail } from "./Rail";
 import { Stage } from "./Stage";
 import { primeAudio } from "./sound";
 import { Titlebar } from "./Titlebar";
@@ -136,19 +136,17 @@ export function App() {
       <div className="flex h-full flex-col bg-ground text-text-1">
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:rounded-sm focus:bg-signal focus:px-3 focus:py-1.5 focus:text-signal-ink"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-[100] focus:rounded-sm focus:bg-text-1 focus:px-3 focus:py-1.5 focus:text-ground"
         >
           Skip to content
         </a>
         <Titlebar />
-        <div className="flex min-h-0 flex-1">
-          <Rail />
-          <main id="main" className="flex min-h-0 min-w-0 flex-1">
-            <Stage sectionKey={section === "pulls" ? "pulls" : section}>
-              <Screen section={section} />
-            </Stage>
-          </main>
-        </div>
+        <LampStrip />
+        <main id="main" className="flex min-h-0 min-w-0 flex-1">
+          <Stage sectionKey={section}>
+            <Screen section={section} />
+          </Stage>
+        </main>
         <Palette />
         <Shortcuts />
         <NewIssue />

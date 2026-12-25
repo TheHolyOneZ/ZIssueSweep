@@ -41,8 +41,8 @@ export const STEPS: TourStep[] = [
     title: "Sections",
     body: (
       <>
-        Inbox and Pull requests are where you work. Board groups items into columns, Overview shows every
-        repository at once, Activity is the change log, and Repositories is where you pin, mute and recolor
+        Inbox and Pull requests are where you work. Board groups items into columns, Overview is a wall of
+        every repository, Activity is the change log, and Repositories is where you pin, mute and recolor
         them.
       </>
     ),
@@ -50,6 +50,18 @@ export const STEPS: TourStep[] = [
       { action: "nav.inbox", label: "Inbox" },
       { action: "nav.pulls", label: "Pull requests" },
     ],
+    prepare: toUnread,
+  },
+  {
+    id: "lamps",
+    target: ["[data-lamps]"],
+    title: "One lamp per repository",
+    body: (
+      <>
+        A lamp is lit while its repository has something unread, and goes out when you've swept it. Point at
+        one for its name, or click it to see only that repository.
+      </>
+    ),
     prepare: toUnread,
   },
   {
@@ -70,8 +82,8 @@ export const STEPS: TourStep[] = [
     title: "What changed",
     body: (
       <>
-        Everything that moved since you last looked, newest first. An amber dot means unread. The brackets
-        show what your keys will act on. Swipe a row right to sweep it, or left to snooze it.
+        Everything that moved since you last looked, newest first. A lit lamp means unread. The outline shows
+        what your keys will act on. Swipe a row right to sweep it, or left to snooze it.
       </>
     ),
     keys: [
@@ -171,11 +183,11 @@ export const STEPS: TourStep[] = [
   {
     id: "sync",
     target: ['[data-action="app.sweepNow"]'],
-    title: "The dial",
+    title: "The next check",
     body: (
       <>
-        It fills as the next check for changes approaches and spins while one runs. Click it to see how much
-        of GitHub's hourly budget each account has left.
+        The ring fills as the next check for changes comes closer, and shows how far along a running one is.
+        Click it to see how much of GitHub's hourly budget each account has left.
       </>
     ),
     keys: [{ action: "app.sweepNow", label: "Check now" }],

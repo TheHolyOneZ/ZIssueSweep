@@ -25,11 +25,19 @@ export function LabelChip({
   );
 }
 
-export function LabelRow({ labels, max = 3 }: { labels: Label[]; max?: number }) {
+export function LabelRow({ labels, max = 3, fit }: { labels: Label[]; max?: number; fit?: boolean }) {
   if (!labels.length) return null;
+  if (fit)
+    return (
+      <span className="flex h-5 min-w-0 flex-1 flex-wrap items-center gap-x-1.5 overflow-hidden">
+        {labels.slice(0, 4).map((l) => (
+          <LabelChip key={l.name} label={l} className="max-w-full" />
+        ))}
+      </span>
+    );
   const shown = labels.slice(0, max);
   return (
-    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+    <span className="flex min-w-0 items-center gap-1.5 overflow-hidden">
       {shown.map((l) => (
         <LabelChip key={l.name} label={l} />
       ))}

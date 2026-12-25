@@ -6,7 +6,7 @@ import { go } from "@/app/nav";
 import type { ItemDetail, ItemSummary } from "@/bindings";
 import { act } from "@/data/act";
 import { useActAs } from "@/data/actAs";
-import { useAccounts, useDetail, useHydrate, useIssueTypes } from "@/data/hooks";
+import { useAccounts, useCounts, useDetail, useHydrate, useIssueTypes, useRepos } from "@/data/hooks";
 import { findSummary } from "@/data/patch";
 import { useNoteEdit } from "@/features/plan/data";
 import { NoteCard } from "@/features/plan/NoteCard";
@@ -22,6 +22,7 @@ import { Combo } from "@/ui/Combo";
 import { cn } from "@/ui/cx";
 import { Empty, Skeleton } from "@/ui/Empty";
 import { IconButton } from "@/ui/IconButton";
+import { Kbd } from "@/ui/Kbd";
 import { LabelChip } from "@/ui/LabelChip";
 import { Popover } from "@/ui/Popover";
 import { StatePill } from "@/ui/State";
@@ -32,22 +33,6 @@ import * as ops from "./ops";
 import { ChecksList, checksSummary, FilesTab, MergeButton, ReviewButton } from "./PrViews";
 import { SubIssues } from "./SubIssues";
 import { Timeline } from "./Timeline";
-
-function ScrambleRef({ text }: { text: string }) {
-  const el = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    if (!el.current || !flourish() || skimming()) return;
-    const tween = gsap.to(el.current, {
-      duration: dur(0.5),
-      scrambleText: { text, chars: "0123456789abcdef/#", speed: 0.6, revealDelay: 0.08 },
-    });
-    return () => {
-      tween.kill();
-      if (el.current) el.current.textContent = text;
-    };
-  }, [text]);
-  return <span ref={el}>{text}</span>;
-}
 
 function Title({ item, editable }: { item: ItemSummary; editable: boolean }) {
   const [editing, setEditing] = useState(false);
@@ -76,13 +61,13 @@ function Title({ item, editable }: { item: ItemSummary; editable: boolean }) {
             setEditing(false);
           }
         }}
-        className="selectable w-full resize-none rounded-sm bg-sunken px-2 py-1 -mx-2 text-[25px] leading-[1.15] font-[650] text-text-1 [font-stretch:72%] shadow-[inset_0_0_0_1px_var(--signal-line)] focus-visible:outline-none"
+        className="selectable w-full resize-none rounded-sm bg-sunken px-2 py-1 -mx-2 text-[23px] leading-[1.25] font-[620] tracking-[-0.018em] text-text-1 shadow-[inset_0_0_0_1px_var(--focus-line)] focus-visible:outline-none"
       />
     );
   return (
     <h2
       className={cn(
-        "selectable text-[25px] leading-[1.15] font-[650] text-balance text-text-1 [font-stretch:72%]",
+        "selectable text-[23px] leading-[1.25] font-[620] tracking-[-0.018em] text-balance text-text-1",
         editable && "cursor-text",
       )}
       onDoubleClick={() => {
@@ -130,7 +115,7 @@ function Fact({
       className="group/fact chrome flex min-h-7 min-w-0 items-center gap-2 rounded-sm px-1.5 py-0.5 text-left hover:bg-hover"
     >
       <Icon name={icon} size={14} className="shrink-0 text-text-3 group-hover/fact:text-text-1" />
-      {children ?? <span className="text-xs text-text-4 group-hover/fact:text-text-3">{empty}</span>}
+      {children ?? <span className="text-xs text-text-3 group-hover/fact:text-text-1">{empty}</span>}
     </button>
   );
 }
@@ -177,21 +162,17 @@ function Header({ item, detail }: { item: ItemSummary; detail: ItemDetail | unde
   const pr = item.pr;
   const checks = detail?.pr ? checksSummary(detail.pr.checks) : null;
   return (
-    <header className="relative shrink-0 px-6 pt-5 pb-4" style={hueVars(item.repoHue)}>
-      <span aria-hidden className="absolute inset-x-0 top-0 h-[2px] bg-repo-hue opacity-80" />
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[linear-gradient(to_bottom,oklch(var(--hue-l)_var(--hue-c)_var(--hue)/0.07),transparent)]"
-      />
+    <header className="relative w-full max-w-[860px] shrink-0 px-7 pt-4 pb-3" style={hueVars(item.repoHue)}>
       <div className="relative flex items-center gap-2">
         <button
           type="button"
           onClick={() => go({ q: `repo:${item.repoFullName}`, item: item.id }, { replace: true })}
-          className="mono min-w-0 truncate text-[12px] hover:underline"
+          className="group/repo flex min-w-0 items-center gap-2 text-[13px] font-[550] text-text-2 hover:text-text-1"
           title={`Show ${item.repoFullName}`}
         >
-          <span className="repo-hue">
-            <ScrambleRef text={`${repoLabel(item.repoFullName, showOwner)} #${item.number}`} />
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-repo-hue" />
+          <span className="truncate group-hover/repo:underline">
+            {repoLabel(item.repoFullName, showOwner)} <span className="num text-text-3">#{item.number}</span>
           </span>
         </button>
         <span className="flex-1" />
@@ -315,7 +296,7 @@ function PlanFactText({ day, hide, remindAt }: { day: string; hide: boolean; rem
         when.tone === "late"
           ? "text-danger"
           : when.tone === "today"
-            ? "font-[600] text-signal-text"
+            ? "font-[600] text-text-1"
             : "text-text-1",
       )}
     >
@@ -401,12 +382,12 @@ function ActionBar({ item, detail }: { item: ItemSummary; detail: ItemDetail | u
     <div
       role="toolbar"
       aria-label="Item actions"
-      className="chrome flex shrink-0 items-center gap-1.5 overflow-x-auto border-y border-line-1 px-6 py-2 [scrollbar-width:none]"
+      className="chrome flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line-1 px-7 py-2 [scrollbar-width:none]"
     >
       <Tooltip label="Marks it read and clears it from Unread">
         <Button
           size="sm"
-          tone={unread ? "signal" : "default"}
+          tone={unread ? "lamp" : "default"}
           icon="sweep"
           action="item.sweep"
           keys={primaryKey("item.sweep")}
@@ -553,7 +534,7 @@ function ItemView({ id }: { id: number }) {
             <div
               role="tablist"
               aria-label="Pull request"
-              className="chrome flex gap-1 border-b border-line-1 px-5"
+              className="chrome flex gap-1 border-b border-line-1 px-[18px]"
             >
               {tabs.map((t) => (
                 <button
@@ -565,7 +546,7 @@ function ItemView({ id }: { id: number }) {
                   className={cn(
                     "relative flex h-9 items-center gap-1.5 px-2.5 text-sm font-[550] transition-colors",
                     tab === t.id
-                      ? "text-text-1 after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-signal"
+                      ? "text-text-1 after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:bg-text-1"
                       : "text-text-3 hover:text-text-1",
                   )}
                 >
@@ -576,7 +557,7 @@ function ItemView({ id }: { id: number }) {
             </div>
           )}
         </div>
-        <div ref={body} className="px-6 pt-5 pb-8">
+        <div ref={body} className={cn("px-7 pt-6 pb-10", tab === "conversation" && "max-w-[860px]")}>
           {tab === "files" && detail ? (
             <FilesTab detail={detail} />
           ) : tab === "checks" && detail ? (
@@ -588,7 +569,7 @@ function ItemView({ id }: { id: number }) {
               <Timeline detail={detail} />
               {fetching && (
                 <p role="status" className="mt-4 flex items-center gap-2 pl-[11px] text-xs text-text-3">
-                  <span className="size-1.5 animate-pulse rounded-full bg-signal" />
+                  <span className="size-1.5 animate-pulse rounded-full bg-text-2" />
                   {detail.comments.length < item.commentCount
                     ? `Loading ${item.commentCount - detail.comments.length} more ${item.commentCount - detail.comments.length === 1 ? "comment" : "comments"} from GitHub`
                     : "Checking GitHub for the latest version"}
@@ -617,7 +598,7 @@ function ItemView({ id }: { id: number }) {
         </div>
       </div>
       {tab === "conversation" && (
-        <div className="shrink-0 border-t border-line-1 bg-panel px-6 pt-3 pb-4">
+        <div className="w-full max-w-[860px] shrink-0 bg-panel px-7 pt-2 pb-5">
           <Composer item={item} />
         </div>
       )}
@@ -625,20 +606,46 @@ function ItemView({ id }: { id: number }) {
   );
 }
 
+const IDLE_KEYS: [string, string][] = [
+  ["list.next", "Open the next one"],
+  ["item.sweep", "Sweep it"],
+  ["item.reply", "Reply"],
+  ["item.snooze", "Snooze"],
+  ["app.palette", "Search or run anything"],
+  ["app.shortcuts", "Every shortcut"],
+];
+
+function Idle() {
+  const { data: counts } = useCounts({ scope: "all", lens: "inbox", q: "" }, []);
+  const { data: repos } = useRepos();
+  const unread = counts?.lenses.find((l) => l.lens === "inbox")?.count ?? 0;
+  const lit = repos?.filter((r) => r.present && !r.excluded && !r.muted && r.unread > 0).length ?? 0;
+  return (
+    <div className="chrome m-auto flex w-full max-w-[380px] flex-col px-6 pb-[8vh]">
+      <p className="display text-xl text-text-1">{unread ? `${unread} unread` : "Nothing is unread"}</p>
+      <p className="mt-1.5 text-sm text-text-2">
+        {unread
+          ? `In ${lit} ${lit === 1 ? "repository" : "repositories"}. Pick one from the list to read it here.`
+          : "New activity shows up after the next sweep."}
+      </p>
+      <dl className="mt-6 flex flex-col gap-2.5 text-sm">
+        {IDLE_KEYS.map(([action, label]) => {
+          const keys = primaryKey(action);
+          return keys ? (
+            <div key={action} className="flex items-center justify-between gap-4">
+              <dt className="text-text-2">{label}</dt>
+              <dd>
+                <Kbd keys={keys} />
+              </dd>
+            </div>
+          ) : null;
+        })}
+      </dl>
+    </div>
+  );
+}
+
 export function DetailPane({ id }: { id: number | null }) {
-  if (id == null)
-    return (
-      <Empty
-        icon="inbox"
-        title="Pick something to read"
-        body={
-          <>
-            Use <kbd className="kbd">J</kbd> and <kbd className="kbd">K</kbd> to move through the list,{" "}
-            <kbd className="kbd">E</kbd> to sweep.
-          </>
-        }
-        className="h-full"
-      />
-    );
+  if (id == null) return <Idle />;
   return <ItemView key={id} id={id} />;
 }

@@ -17,11 +17,11 @@ export function Empty({
   return (
     <div className={`flex flex-col items-center justify-center px-8 py-12 text-center ${className ?? ""}`}>
       {icon && (
-        <span className="mb-4 grid size-11 place-items-center rounded-md bg-raised text-text-3 shadow-[inset_0_0_0_1px_var(--line-1)]">
-          <Icon name={icon} size={20} />
+        <span className="mb-3 text-text-4">
+          <Icon name={icon} size={24} />
         </span>
       )}
-      <h3 className="text-md font-[650] text-text-1 [font-stretch:86%]">{title}</h3>
+      <h3 className="text-md font-[620] text-text-1">{title}</h3>
       {body && <p className="mt-1.5 max-w-[42ch] text-sm text-text-2">{body}</p>}
       {action && <div className="mt-4">{action}</div>}
     </div>

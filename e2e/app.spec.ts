@@ -304,7 +304,7 @@ test("open issues is the first list and groups each repo's issues", async ({ pag
   const repo = (await group.getAttribute("aria-label")) ?? "";
   for (const row of await group.locator("[data-row-id]").all()) {
     expect(await row.getAttribute("aria-label")).toContain(repo);
-    expect(await row.locator(".mono").first().textContent()).toMatch(/^#\d+$/);
+    expect(await row.locator(".ref").first().textContent()).toMatch(/^#\d+$/);
   }
   await page.keyboard.press("j");
   await expect(page.locator("article").getByRole("toolbar", { name: "Item actions" })).toBeVisible();
@@ -388,7 +388,7 @@ test("appearance changes the theme, focus marker, zoom and repository names", as
   await page.evaluate(() => {
     window.location.hash = "#/inbox?lens=inbox";
   });
-  const ref = page.locator("[data-list] [data-row-id] .mono").first();
+  const ref = page.locator("[data-list] [data-row-id] .ref").first();
   await expect(ref).toBeVisible();
   expect(await ref.textContent()).not.toContain("/");
   expect(errors).toEqual([]);

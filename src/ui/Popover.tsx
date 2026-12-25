@@ -129,7 +129,7 @@ export function Popover({
               }}
               style={{ ...floatingStyles, width }}
               className={cn(
-                "z-[80] flex flex-col overflow-hidden rounded-md bg-raised shadow-lift outline-none ring-1 ring-line-2",
+                "z-[80] flex flex-col overflow-hidden rounded-md bg-raised shadow-lift outline-none",
                 className,
               )}
               {...getFloatingProps()}

@@ -86,7 +86,7 @@ export function PlanRow({
   return (
     <div
       data-plan-row={item.id}
-      style={{ height: ROW_H[density], padding: grip ? "2px 0 2px 26px" : "2px 0" }}
+      style={{ height: ROW_H[density], padding: grip ? "2px 0 2px 20px" : "2px 0" }}
       className="group/prow relative"
     >
       {grip && (
@@ -95,11 +95,11 @@ export function PlanRow({
           title="Drag to change your order"
           aria-hidden
           className={cn(
-            "absolute inset-y-1 left-0 grid w-6 cursor-grab justify-items-center rounded-sm text-text-4 transition-colors group-hover/prow:text-text-2 hover:bg-hover hover:text-text-1 active:cursor-grabbing active:bg-press",
+            "absolute inset-y-1 left-0 grid w-5 cursor-grab justify-items-center rounded-sm text-text-3 opacity-0 transition-opacity group-hover/prow:opacity-100 hover:bg-hover hover:text-text-1 active:cursor-grabbing active:bg-press",
             density === "compact" ? "items-center" : "items-start pt-[7px]",
           )}
         >
-          <Icon name="grip" size={18} />
+          <Icon name="grip" size={16} />
         </span>
       )}
       <Row

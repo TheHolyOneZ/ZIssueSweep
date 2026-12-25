@@ -29,10 +29,10 @@ const LOOK: Record<ChangeKind, { icon: IconName; verb: string; tone: string }> =
   merged: { icon: "prMerged", verb: "merged", tone: "text-done" },
   labeled: { icon: "label", verb: "labeled", tone: "text-text-2" },
   assigned: { icon: "assign", verb: "assigned", tone: "text-text-2" },
-  reviewRequested: { icon: "eye", verb: "asked for a review on", tone: "text-signal-text" },
+  reviewRequested: { icon: "eye", verb: "asked for a review on", tone: "text-text-1" },
   reviewSubmitted: { icon: "approve", verb: "reviewed", tone: "text-open" },
   checksFailed: { icon: "x", verb: "Checks failed on", tone: "text-danger" },
-  ruleFired: { icon: "rules", verb: "ran on", tone: "text-signal-text" },
+  ruleFired: { icon: "rules", verb: "ran on", tone: "text-text-1" },
 };
 
 type Row = { type: "day"; label: string } | { type: "entry"; e: ActivityEntry };
@@ -69,8 +69,8 @@ export function ActivityScreen() {
     overscan: 12,
   });
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
-      <header className="chrome flex shrink-0 flex-col gap-4 px-10 pt-8 pb-4">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel">
+      <header className="chrome flex shrink-0 flex-col gap-3 px-6 pt-5 pb-3">
         <SectionTitle text="Activity" />
         <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Show">
           {FILTERS.map((x) => (
@@ -81,10 +81,8 @@ export function ActivityScreen() {
               aria-checked={filter === x.id}
               onClick={() => setFilter(x.id)}
               className={cn(
-                "h-7 rounded-full px-3 text-xs font-[550] transition-[background-color,color,box-shadow] duration-150 [font-stretch:92%]",
-                filter === x.id
-                  ? "bg-signal-soft text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]"
-                  : "text-text-2 shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-text-1",
+                "h-7 rounded-sm px-2.5 text-xs font-[550] transition-colors duration-150",
+                filter === x.id ? "bg-text-1 text-ground" : "text-text-2 hover:bg-hover hover:text-text-1",
               )}
             >
               {x.label}
@@ -92,7 +90,7 @@ export function ActivityScreen() {
           ))}
         </div>
       </header>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-8 pb-10">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-4 pb-10">
         {isPending ? (
           <div className="flex flex-col gap-3 px-2 pt-2">
             {Array.from({ length: 8 }, (_, i) => (
@@ -135,7 +133,7 @@ export function ActivityScreen() {
                 >
                   <span
                     className={cn(
-                      "grid size-7 shrink-0 place-items-center rounded-full bg-raised shadow-[inset_0_0_0_1px_var(--line-1)]",
+                      "grid size-7 shrink-0 place-items-center rounded-full bg-raised",
                       look.tone,
                     )}
                   >
@@ -157,9 +155,9 @@ export function ActivityScreen() {
                       )}{" "}
                       <span className="text-text-1">{e.item.title}</span>
                     </span>
-                    <span className="mono block truncate text-[11px] text-text-3">
+                    <span className="ref block truncate text-text-3">
                       {repoLabel(e.item.repoFullName, showOwner)} #{e.item.number}
-                      {e.mentionsMe && <span className="ml-2 font-sans text-signal-text">mentions you</span>}
+                      {e.mentionsMe && <span className="ml-2 text-signal-text">mentions you</span>}
                     </span>
                   </span>
                   <span className="num shrink-0 text-xs text-text-3" title={fullDate(e.at)}>

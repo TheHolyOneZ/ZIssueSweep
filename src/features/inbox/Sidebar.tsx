@@ -5,8 +5,7 @@ import { go, useRouteBase } from "@/app/nav";
 import type { SavedView } from "@/bindings";
 import { useCounts, useRepos, useViews } from "@/data/hooks";
 import { commands } from "@/data/ipc";
-import { Icon, type IconName } from "@/icons/Icon";
-import { useIconHover } from "@/icons/useIconMotion";
+import { Icon } from "@/icons/Icon";
 import { hueVars } from "@/lib/color";
 import { Draggable, gsap } from "@/motion/gsap";
 import { dur, moving } from "@/motion/level";
@@ -29,58 +28,47 @@ import {
 import { SaveViewDialog } from "./SaveView";
 
 function NavRow({
-  icon,
   label,
   count,
   active,
   onClick,
   hue,
+  lamp,
   signal,
   trail,
   onKeyDown,
 }: {
-  icon?: IconName;
   label: string;
   count?: number;
   active?: boolean;
   onClick: () => void;
   hue?: number;
+  lamp?: boolean;
   signal?: boolean;
   trail?: React.ReactNode;
   onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>;
 }) {
-  const btn = useRef<HTMLButtonElement>(null);
-  const svg = useRef<SVGSVGElement>(null);
-  useIconHover(btn, svg, icon);
   return (
     <button
-      ref={btn}
       type="button"
       aria-current={active ? "true" : undefined}
       onClick={onClick}
       onKeyDown={onKeyDown}
       className={cn(
-        "group/nav chrome relative flex h-8 w-full items-center gap-2.5 rounded-sm pr-2 pl-2.5 text-left text-sm transition-colors duration-150",
+        "group/nav chrome relative flex h-[30px] w-full items-center gap-2.5 rounded-sm px-2.5 text-left text-sm transition-colors duration-150",
         active
-          ? "bg-raised text-text-1 shadow-[inset_0_0_0_1px_var(--line-1)]"
-          : "text-text-2 hover:bg-hover hover:text-text-1",
+          ? "bg-raised font-[600] text-text-1"
+          : "font-[500] text-text-2 hover:bg-hover hover:text-text-1",
       )}
     >
-      {icon && (
-        <Icon
-          ref={svg}
-          name={icon}
-          size={16}
-          className={cn("shrink-0", active ? "text-signal-text" : "text-text-3 group-hover/nav:text-text-2")}
-        />
+      {lamp && <span aria-hidden data-lit={count ? "" : undefined} className="lamp" />}
+      <span className={cn("min-w-0 flex-1 truncate", lamp && !!count && "text-text-1")}>{label}</span>
+      {hue != null && (
+        <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-repo-hue" style={hueVars(hue)} />
       )}
-      {hue != null && <span className="size-2 shrink-0 rounded-[2px] bg-repo-hue" style={hueVars(hue)} />}
-      <span className="min-w-0 flex-1 truncate font-[500] transition-[font-stretch] duration-200 [font-stretch:96%] group-hover/nav:[font-stretch:104%]">
-        {label}
-      </span>
       {trail}
       {count != null && count > 0 && (
-        <span className={cn("counter text-sm", signal || active ? "text-signal-text" : "text-text-3")}>
+        <span className={cn("counter text-[13px]", signal ? "text-signal-text" : "text-text-3")}>
           <FlipNumber value={count} />
         </span>
       )}
@@ -108,7 +96,7 @@ function Group({
           type="button"
           onClick={onToggle}
           aria-expanded={open}
-          className="chrome flex flex-1 items-center gap-1 text-xs font-[600] text-text-3 hover:text-text-2"
+          className="chrome flex flex-1 items-center gap-1 text-xs font-[600] text-text-3 hover:text-text-1"
         >
           {title}
           <Icon
@@ -174,7 +162,7 @@ export const InboxSidebar = memo(function InboxSidebar() {
     const root = repoRoot.current;
     if (!root) return;
     const line = document.createElement("div");
-    line.className = "pointer-events-none absolute inset-x-2 z-[5] h-0.5 rounded-full bg-signal opacity-0";
+    line.className = "pointer-events-none absolute inset-x-2 z-[5] h-0.5 rounded-full bg-text-1 opacity-0";
     root.appendChild(line);
     const drags: Draggable[] = [];
     const arm = (el: HTMLElement, trigger: HTMLElement, box: HTMLElement, kind: "owner" | "repo") => {
@@ -234,7 +222,7 @@ export const InboxSidebar = memo(function InboxSidebar() {
     <aside
       aria-label={section === "pulls" ? "Pull request lists" : "Inbox lists"}
       data-tour="lists"
-      className="chrome flex w-[var(--sidebar-w)] shrink-0 flex-col overflow-y-auto bg-ground px-2 pt-1 pb-4"
+      className="chrome flex w-[var(--sidebar-w)] shrink-0 flex-col overflow-y-auto bg-ground px-2 pt-2 pb-4 shadow-[inset_-1px_0_0_var(--edge)]"
     >
       <div className="flex flex-col gap-px">
         {lenses.map((l) => {
@@ -244,7 +232,6 @@ export const InboxSidebar = memo(function InboxSidebar() {
           return (
             <NavRow
               key={l.id}
-              icon={l.icon}
               label={l.label}
               count={
                 l.q || l.queue
@@ -289,7 +276,6 @@ export const InboxSidebar = memo(function InboxSidebar() {
         {sectionViews.map((v) => (
           <NavRow
             key={v.id}
-            icon={(v.icon as IconName) || "views"}
             label={v.name}
             active={route.view === `view:${v.id}`}
             onClick={() =>
@@ -365,7 +351,7 @@ export const InboxSidebar = memo(function InboxSidebar() {
                 title="Drag to arrange, or Alt+Up and Alt+Down"
                 onClick={() => setCollapsed((c) => ({ ...c, [owner]: !c[owner] }))}
                 onKeyDown={(e) => nudge(e, "owner", oKey, oIndex)}
-                className="chrome flex h-7 w-full items-center gap-1.5 rounded-sm bg-ground pr-2 pl-2.5 text-xs font-[600] text-text-2 hover:bg-hover"
+                className="chrome flex h-7 w-full items-center gap-1.5 rounded-sm bg-ground pr-2.5 pl-2 text-xs font-[600] text-text-3 hover:bg-hover hover:text-text-1"
               >
                 <Icon
                   name="chevronDown"
@@ -385,7 +371,9 @@ export const InboxSidebar = memo(function InboxSidebar() {
                       <NavRow
                         label={r.name}
                         onKeyDown={(e) => nudge(e, "repo", repoKey(r), rIndex)}
-                        hue={r.hue ?? hueFromName(r.fullName)}
+                        hue={r.hue ?? undefined}
+                        lamp
+                        signal={r.unread > 0}
                         count={r.unread}
                         active={route.q === repoQ(r.fullName)}
                         onClick={() =>
@@ -398,9 +386,9 @@ export const InboxSidebar = memo(function InboxSidebar() {
                         }
                         trail={
                           r.muted ? (
-                            <Icon name="mute" size={12} className="text-text-4" />
+                            <Icon name="mute" size={12} className="text-text-3" />
                           ) : r.pinned ? (
-                            <Icon name="pin" size={12} className="text-text-4" />
+                            <Icon name="pin" size={12} className="text-text-3" />
                           ) : undefined
                         }
                       />

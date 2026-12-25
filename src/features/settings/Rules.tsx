@@ -175,7 +175,7 @@ function Editor({ rule, onClose }: { rule: Rule | null; onClose: () => void }) {
             <Icon name="eye" size={15} className="text-text-3" />
             {dry ? (
               <span className="text-text-2">
-                Right now it would match <b className="counter text-md text-signal-text">{dry.count}</b> open{" "}
+                Right now it would match <b className="counter text-md text-text-1">{dry.count}</b> open{" "}
                 {dry.count === 1 ? "item" : "items"}.
               </span>
             ) : (
@@ -289,8 +289,8 @@ function Editor({ rule, onClose }: { rule: Rule | null; onClose: () => void }) {
           </div>
         </Field>
         {remote && (
-          <p className="flex gap-2 rounded-sm bg-signal-soft px-3 py-2 text-xs text-text-2">
-            <Icon name="warning" size={14} className="shrink-0 text-signal-text" />
+          <p className="flex gap-2 rounded-sm bg-hover px-3 py-2 text-xs text-text-2">
+            <Icon name="warning" size={14} className="shrink-0 text-text-1" />
             Labels, assignees and closing change things on GitHub for everyone. If a rule makes more than 25
             changes in one sweep it pauses itself.
           </p>
@@ -341,7 +341,7 @@ export function RulesPanel() {
                 !r.enabled && "opacity-60",
               )}
             >
-              <Icon name="rules" size={18} className={r.enabled ? "text-signal-text" : "text-text-3"} />
+              <Icon name="rules" size={18} className={r.enabled ? "text-text-1" : "text-text-3"} />
               <button type="button" onClick={() => setEditing(r)} className="min-w-0 flex-1 text-left">
                 <div className="truncate font-[650] text-text-1">{r.name}</div>
                 <div className="mt-0.5 truncate text-xs text-text-3">

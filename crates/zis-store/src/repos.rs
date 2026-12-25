@@ -54,6 +54,77 @@ pub fn repo_url(host: &str, full_name: &str) -> String {
     }
 }
 
+const REPLACED: &str = "replaced:";
+
+fn make_way(
+    c: &Connection,
+    host: &str,
+    node_id: &str,
+    owner: &str,
+    name: &str,
+) -> StoreResult<Option<RepoId>> {
+    let stale: Option<RepoId> = c
+        .query_row(
+            "SELECT id FROM repos WHERE host=?1 AND owner=?2 COLLATE NOCASE AND name=?3 COLLATE NOCASE
+               AND node_id != ?4",
+            params![host, owner, name, node_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(id) = stale {
+        c.execute(
+            "UPDATE repos SET name = name || '~' || id, present=0, absent_since=?2, sync_account_id=NULL
+             WHERE id=?1",
+            params![id, crate::now_ms()],
+        )?;
+    }
+    Ok(stale)
+}
+
+fn remember_replaced(c: &Connection, old: RepoId, new: RepoId) -> StoreResult<()> {
+    crate::settings::kv_set(c, &format!("{REPLACED}{old}"), &new.to_string())
+}
+
+fn rediscover_soon(c: &Connection) -> StoreResult<()> {
+    c.execute("DELETE FROM kv WHERE key LIKE 'discovery:%'", [])?;
+    Ok(())
+}
+
+pub(crate) fn rename_repo(c: &Connection, id: RepoId, owner: &str, name: &str) -> StoreResult<()> {
+    let (host, node_id): (String, String) =
+        c.query_row("SELECT host, node_id FROM repos WHERE id=?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    if let Some(old) = make_way(c, &host, &node_id, owner, name)? {
+        remember_replaced(c, old, id)?;
+        rediscover_soon(c)?;
+    }
+    c.execute("UPDATE repos SET owner=?2, name=?3 WHERE id=?1", params![id, owner, name])?;
+    Ok(())
+}
+
+fn settle_replaced(ctx: &mut WriteCtx<'_>) -> StoreResult<()> {
+    let pairs: Vec<(String, String)> = ctx
+        .tx
+        .prepare("SELECT key, value FROM kv WHERE key LIKE 'replaced:%'")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<Result<_, _>>()?;
+    for (key, value) in pairs {
+        let old: Option<RepoId> = key.strip_prefix(REPLACED).and_then(|v| v.parse().ok());
+        let new: Option<RepoId> = value.parse().ok();
+        if let (Some(old), Some(new)) = (old, new) {
+            ctx.tx.execute(
+                "UPDATE repos SET pinned=MAX(repos.pinned, o.pinned), muted=MAX(repos.muted, o.muted),
+                     excluded=MAX(repos.excluded, o.excluded), manual=MAX(repos.manual, o.manual),
+                     hue=COALESCE(repos.hue, o.hue), scope=COALESCE(repos.scope, o.scope)
+                 FROM repos o WHERE repos.id=?1 AND o.id=?2 AND o.present=0",
+                params![new, old],
+            )?;
+            ctx.tx.execute("UPDATE repos SET manual=0 WHERE id=?1 AND present=0", [old])?;
+        }
+        ctx.tx.execute("DELETE FROM kv WHERE key=?1", [key])?;
+    }
+    Ok(())
+}
+
 const REPO_SELECT: &str = "
     SELECT r.id, r.host, r.node_id, r.owner, r.name, r.description, r.is_private, r.is_archived, r.is_fork,
            r.has_issues, r.pushed_at, r.pinned, r.muted, r.excluded, r.manual, r.present, r.hue,
@@ -149,8 +220,9 @@ fn attach_access(c: &Connection, repos: &mut [Repo]) -> StoreResult<()> {
 }
 
 pub fn list_repos(c: &Connection) -> StoreResult<Vec<Repo>> {
-    let mut stmt =
-        c.prepare(&format!("{REPO_SELECT} ORDER BY r.pinned DESC, lower(r.owner), lower(r.name)"))?;
+    let mut stmt = c.prepare(&format!(
+        "{REPO_SELECT} WHERE instr(r.name, '~') = 0 ORDER BY r.pinned DESC, lower(r.owner), lower(r.name)"
+    ))?;
     let mut repos = stmt.query_map([], row_repo)?.collect::<Result<Vec<_>, _>>()?;
     attach_access(c, &mut repos)?;
     Ok(repos)
@@ -208,10 +280,20 @@ pub fn accounts_for_repo(c: &Connection, repo: RepoId) -> StoreResult<Vec<(Accou
 }
 
 pub(crate) fn upsert_remote_repo(ctx: &mut WriteCtx<'_>, host: &str, r: &RemoteRepo) -> StoreResult<RepoId> {
-    upsert_repo(ctx, host, r, false)
+    let (id, replaced) = upsert_repo(ctx, host, r, false)?;
+    if replaced {
+        rediscover_soon(&ctx.tx)?;
+    }
+    Ok(id)
 }
 
-fn upsert_repo(ctx: &mut WriteCtx<'_>, host: &str, r: &RemoteRepo, manual: bool) -> StoreResult<RepoId> {
+fn upsert_repo(
+    ctx: &mut WriteCtx<'_>,
+    host: &str,
+    r: &RemoteRepo,
+    manual: bool,
+) -> StoreResult<(RepoId, bool)> {
+    let stale = make_way(&ctx.tx, host, &r.node_id, &r.owner, &r.name)?;
     let id: RepoId = ctx.tx.query_row(
         "INSERT INTO repos(host, node_id, owner, name, description, is_private, is_archived, is_fork, has_issues,
              pushed_at, manual, present, discovered_at)
@@ -238,7 +320,10 @@ fn upsert_repo(ctx: &mut WriteCtx<'_>, host: &str, r: &RemoteRepo, manual: bool)
         |row| row.get(0),
     )?;
     ctx.tx.execute("INSERT OR IGNORE INTO repo_sync(repo_id) VALUES(?1)", [id])?;
-    Ok(id)
+    if let Some(old) = stale {
+        remember_replaced(&ctx.tx, old, id)?;
+    }
+    Ok((id, stale.is_some()))
 }
 
 pub(crate) fn reassign_sync_accounts(ctx: &mut WriteCtx<'_>) -> StoreResult<()> {
@@ -385,7 +470,7 @@ impl Store {
                 {
                     continue;
                 }
-                let id = upsert_repo(ctx, &host, repo, false)?;
+                let (id, _) = upsert_repo(ctx, &host, repo, false)?;
                 ctx.tx.execute(
                     "INSERT INTO repo_access(repo_id, account_id, affiliation, permission, seen_at)
                      VALUES(?1,?2,?3,?4,?5)
@@ -423,6 +508,7 @@ impl Store {
                  WHERE manual=0 AND host=?2 AND NOT EXISTS (SELECT 1 FROM repo_access a WHERE a.repo_id=repos.id)",
                 params![ctx.now, host],
             )?;
+            settle_replaced(ctx)?;
             ctx.tx.execute(
                 "DELETE FROM repos WHERE present=0 AND absent_since IS NOT NULL AND absent_since < ?1",
                 [ctx.now - 7 * 86_400_000],
@@ -443,7 +529,7 @@ impl Store {
         repo: RemoteRepo,
     ) -> StoreResult<RepoId> {
         self.write(ChangeReason::Local, move |ctx| {
-            let id = upsert_repo(ctx, &host, &repo, true)?;
+            let (id, _) = upsert_repo(ctx, &host, &repo, true)?;
             ctx.tx.execute(
                 "INSERT INTO repo_access(repo_id, account_id, affiliation, permission, seen_at)
                  VALUES(?1,?2,'manual',?3,?4)
@@ -573,10 +659,7 @@ impl Store {
                     if let Some(full) = &p.full_name
                         && let Some((owner, name)) = full.split_once('/')
                     {
-                        tx.execute(
-                            "UPDATE repos SET owner=?2, name=?3 WHERE id=?1",
-                            params![id, owner, name],
-                        )?;
+                        rename_repo(&tx, *id, owner, name)?;
                     }
                 }
             }

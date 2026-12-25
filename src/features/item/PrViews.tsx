@@ -128,13 +128,7 @@ export function MergeButton({ detail }: { detail: ItemDetail }) {
       placement="bottom-end"
       width={340}
       trigger={
-        <Button
-          size="sm"
-          tone={blockers.length ? "default" : "signal"}
-          icon="merge"
-          iconRight="chevronDown"
-          action="pr.merge"
-        >
+        <Button size="sm" tone="default" icon="merge" iconRight="chevronDown" action="pr.merge">
           Merge
         </Button>
       }
@@ -162,7 +156,7 @@ export function MergeButton({ detail }: { detail: ItemDetail }) {
           ))}
           {warnings.map((w) => (
             <p key={w} className="flex gap-2 text-xs text-text-2">
-              <Icon name="warning" size={14} className="shrink-0 text-signal-text" />
+              <Icon name="warning" size={14} className="shrink-0 text-text-1" />
               {w}
             </p>
           ))}

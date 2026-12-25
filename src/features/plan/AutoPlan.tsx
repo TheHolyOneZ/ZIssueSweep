@@ -89,7 +89,7 @@ function Body({
         {workdayText(settings?.planWorkdays ?? [1, 2, 3, 4, 5])}. Days you already planned keep their issues.{" "}
         <button
           type="button"
-          className="text-signal-text underline-offset-2 hover:underline"
+          className="text-text-1 underline underline-offset-2 hover:underline"
           onClick={() => {
             close();
             go({ section: "settings", tab: "planning" });
@@ -123,9 +123,7 @@ function Body({
               <section key={day} className="mb-2 last:mb-0">
                 <h4 className="flex items-baseline gap-2 px-1.5 pt-1 pb-1 text-xs">
                   <span
-                    className={
-                      when.tone === "today" ? "font-[650] text-signal-text" : "font-[600] text-text-2"
-                    }
+                    className={when.tone === "today" ? "font-[650] text-text-1" : "font-[600] text-text-2"}
                   >
                     {when.text}
                   </span>
@@ -135,7 +133,7 @@ function Body({
                   <div key={i.id} className="flex items-center gap-2 rounded-xs px-1.5 py-1 text-sm">
                     <StateIcon item={i} size={14} />
                     <span className="min-w-0 flex-1 truncate text-text-1">{i.title}</span>
-                    <span className="mono shrink-0 text-[11px] text-text-3">
+                    <span className="ref shrink-0 text-text-3">
                       {i.repoFullName.split("/")[1]} #{i.number}
                     </span>
                   </div>

@@ -48,7 +48,7 @@ export function Splitter({
       )}
     >
       <span className="absolute inset-y-0 -left-1.5 -right-1.5" />
-      <span className="absolute inset-y-0 left-0 w-px bg-transparent transition-colors duration-150 group-hover/split:bg-signal-line group-focus-visible/split:bg-signal group-active/split:bg-signal" />
+      <span className="absolute inset-y-0 left-0 w-px bg-transparent transition-colors duration-150 group-hover/split:bg-text-3 group-focus-visible/split:bg-text-1 group-active/split:bg-text-1" />
     </div>
   );
 }

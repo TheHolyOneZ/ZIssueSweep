@@ -33,20 +33,17 @@ export function CalendarCard({
       data-plan-row={item.id}
       style={hueVars(item.repoHue)}
       className={cn(
-        "group/card relative cursor-grab rounded-md bg-raised px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--line-1)] transition-shadow active:cursor-grabbing",
+        "group/card relative cursor-grab rounded-md bg-raised px-2.5 py-2 transition-shadow active:cursor-grabbing",
         "hover:shadow-[inset_0_0_0_1px_var(--line-3)]",
-        focused && "shadow-[inset_0_0_0_1.5px_var(--signal)]",
+        focused && "shadow-[inset_0_0_0_1.5px_var(--focus-line)]",
         done && "opacity-60",
       )}
     >
-      <div className="mono flex min-w-0 items-center gap-1 pr-6 text-[10.5px] leading-4">
-        <StateIcon item={item} size={12} />
+      <div className="ref flex min-w-0 items-center gap-1.5 pr-6 leading-4">
+        <StateIcon item={item} size={12} quiet />
         <span className="shrink-0 text-text-3">#{item.number}</span>
         {!hideRepo && (
-          <span
-            className="min-w-0 truncate font-sans text-[11.5px] font-[550] [font-stretch:82%] repo-hue"
-            title={item.repoFullName}
-          >
+          <span className="min-w-0 truncate text-text-2" title={item.repoFullName}>
             {name}
           </span>
         )}

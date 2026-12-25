@@ -250,7 +250,7 @@ function TourOverlay({ index }: { index: number }) {
             {index + 1} of {STEPS.length}
           </span>
         </div>
-        <h2 id={titleId} className="text-xl font-[700] text-text-1 [font-stretch:76%]" data-tour-copy>
+        <h2 id={titleId} className="display text-[19px] text-text-1" data-tour-copy>
           {step.title}
         </h2>
         <p id={bodyId} className="text-sm leading-relaxed text-text-2" data-tour-copy>

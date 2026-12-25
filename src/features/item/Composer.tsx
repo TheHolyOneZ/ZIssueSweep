@@ -123,8 +123,8 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
       if (shell.current && moving())
         gsap.fromTo(
           shell.current,
-          { boxShadow: "0 0 0 6px var(--signal-soft)" },
-          { boxShadow: "0 0 0 0px var(--signal-soft)", duration: dur(0.6), ease: "power2.out" },
+          { boxShadow: "0 0 0 6px var(--focus-soft)" },
+          { boxShadow: "0 0 0 0px var(--focus-soft)", duration: dur(0.6), ease: "power2.out" },
         );
     });
   }, [focusSignal, replyTarget]);
@@ -276,9 +276,8 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
       ref={shell}
       {...attach.drop}
       className={cn(
-        "rounded-md bg-sunken shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow duration-150",
-        (focused || attach.over) &&
-          "shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+        "rounded-md bg-ground/60 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow duration-150",
+        (focused || attach.over) && "shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
       )}
     >
       {(focused || text) && (
@@ -321,14 +320,14 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
             </button>
           </Tooltip>
           {reply && (
-            <span className="ml-auto flex items-center gap-1.5 rounded-full bg-signal-soft py-0.5 pr-1 pl-2.5 text-xs text-signal-text">
+            <span className="ml-auto flex items-center gap-1.5 rounded-sm bg-press py-0.5 pr-1 pl-2.5 text-xs text-text-1">
               <Icon name="reply" size={12} />
               Replying to {reply.author ?? "the description"}
               <button
                 type="button"
                 aria-label="Stop replying"
                 onClick={() => setReply(null)}
-                className="grid size-5 place-items-center rounded-full hover:bg-signal-soft"
+                className="grid size-5 place-items-center rounded-xs hover:bg-press"
               >
                 <Icon name="x" size={11} />
               </button>
@@ -414,7 +413,7 @@ export function Composer({ item, onSent }: { item: ItemSummary; onSent?: () => v
           <span className="flex items-center gap-1.5 pl-1.5 text-xs text-text-3">
             {attach.busy ? (
               <>
-                <span className="size-1.5 animate-pulse rounded-full bg-signal" /> Uploading
+                <span className="size-1.5 animate-pulse rounded-full bg-text-2" /> Uploading
               </>
             ) : (
               <>

@@ -164,11 +164,13 @@ export function FilterBar({
           className={cn(
             "rounded-[3px]",
             t.valid
-              ? "bg-signal-soft"
+              ? "bg-press"
               : "bg-[color-mix(in_oklab,var(--danger)_16%,transparent)] underline decoration-danger decoration-wavy underline-offset-4",
           )}
         >
-          <span className={t.valid ? "text-signal-text" : "text-danger"}>{raw.slice(0, colon + 1)}</span>
+          <span className={t.valid ? "font-[600] text-text-1" : "text-danger"}>
+            {raw.slice(0, colon + 1)}
+          </span>
           <span className="text-text-1">{raw.slice(colon + 1)}</span>
         </span>,
       );
@@ -197,13 +199,13 @@ export function FilterBar({
       ref={refs.setReference}
       className={cn(
         "group/filter relative flex h-9 items-center gap-2 rounded-md bg-sunken pr-2 pl-3 shadow-[inset_0_0_0_1px_var(--line-1)] transition-shadow duration-150",
-        focused && "shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+        focused && "shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
       )}
     >
       <Icon
         name="filter"
         size={15}
-        className={cn("shrink-0 transition-colors", focused || text ? "text-signal-text" : "text-text-3")}
+        className={cn("shrink-0 transition-colors", focused || text ? "text-text-1" : "text-text-3")}
       />
       <div className="relative h-full min-w-0 flex-1 overflow-hidden">
         <div

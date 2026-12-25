@@ -126,8 +126,8 @@ function Month({
                 "hover:bg-hover disabled:pointer-events-none disabled:opacity-30",
                 !inMonth && "text-text-4",
                 inMonth && (off ? "text-text-3" : "text-text-1"),
-                d === t && "font-[700] text-signal-text",
-                picked === d && "bg-signal font-[650] text-signal-ink hover:bg-signal",
+                d === t && "font-[700] text-text-1",
+                picked === d && "bg-text-1 font-[650] text-ground hover:bg-text-1",
               )}
             >
               {parseDay(d).getDate()}
@@ -138,7 +138,7 @@ function Month({
                       key={i}
                       className={cn(
                         "h-[3px] w-[3px] rounded-full",
-                        picked === d ? "bg-signal-ink" : full ? "bg-danger" : "bg-text-3",
+                        picked === d ? "bg-ground" : full ? "bg-danger" : "bg-text-3",
                       )}
                     />
                   ))}

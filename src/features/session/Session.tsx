@@ -26,10 +26,9 @@ import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cx";
 import { Empty, Skeleton } from "@/ui/Empty";
 import { LabelRow } from "@/ui/LabelChip";
-import { RadarScope } from "@/ui/RadarScope";
+import { LampField } from "@/ui/LampField";
 import { sparkAt } from "@/ui/Spark";
 import { StatePill } from "@/ui/State";
-import { Ticks } from "@/ui/Ticks";
 
 type Outcome = "swept" | "snoozed" | "closed" | "replied" | "skipped";
 
@@ -281,20 +280,20 @@ function Keycap({
       onClick={() => run(action)}
       onPointerEnter={(e) => playIcon(e.currentTarget.querySelector("svg"), icon)}
       className={cn(
-        "chrome group/key flex h-[68px] w-[84px] flex-col items-center justify-center gap-1.5 rounded-md bg-raised shadow-[inset_0_0_0_1px_var(--line-2),inset_0_-3px_0_var(--sunken)] transition-[background-color,box-shadow,transform] duration-150 hover:-translate-y-px hover:shadow-[inset_0_0_0_1px_var(--line-3),inset_0_-3px_0_var(--sunken)] active:translate-y-px",
+        "chrome group/key flex h-[64px] w-[84px] flex-col items-center justify-center gap-1.5 rounded-md bg-raised transition-[background-color,box-shadow] duration-150 hover:bg-[color-mix(in_oklab,var(--raised),var(--text-1)_9%)]",
         off && "opacity-45",
         tone === "signal" &&
-          "bg-signal text-signal-ink shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)] hover:shadow-[inset_0_-3px_0_rgb(0_0_0/0.2),0_0_0_4px_var(--signal-soft)]",
+          "w-[120px] bg-signal text-signal-ink hover:bg-signal hover:shadow-[0_0_18px_var(--glow)]",
       )}
     >
       <Icon name={icon} size={20} />
       <span
         className={cn(
-          "flex items-center gap-1 text-xs font-[600] [font-stretch:88%]",
+          "flex items-center gap-1 text-xs font-[600]",
           tone === "signal" ? "text-signal-ink" : "text-text-2",
         )}
       >
-        <span className={cn("mono text-[10px] font-[700]", tone === "signal" ? "opacity-70" : "text-text-3")}>
+        <span className={cn("font-[700]", tone === "signal" ? "opacity-70" : "text-text-3")}>
           {key.toUpperCase()}
         </span>
         {label}
@@ -331,20 +330,20 @@ function Card({ item, depth, maxHeight }: { item: ItemSummary; depth: number; ma
         maxHeight: depth ? undefined : maxHeight,
       }}
       className={cn(
-        "flex flex-col overflow-hidden rounded-lg bg-panel shadow-lift ring-1 ring-line-2",
+        "flex flex-col overflow-hidden rounded-lg bg-page shadow-lift",
         depth > 0 ? "pointer-events-none absolute inset-0" : "relative min-h-[320px]",
       )}
     >
-      <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-repo-hue" />
       <header className="shrink-0 px-7 pt-6 pb-4">
         <div className="flex items-center gap-3">
-          <span className="mono repo-hue truncate text-[12.5px]">
-            {repoLabel(item.repoFullName)} #{item.number}
+          <span aria-hidden className="size-2 shrink-0 rounded-full bg-repo-hue" />
+          <span className="-ml-1 truncate text-[13px] font-[550] text-text-2">
+            {repoLabel(item.repoFullName)} <span className="num text-text-3">#{item.number}</span>
           </span>
           <span className="flex-1" />
           <span className="text-xs text-text-3">updated {agoLong(item.updatedAt)}</span>
         </div>
-        <h2 className="mt-2.5 text-[31px] leading-[1.08] font-[680] text-balance text-text-1 [font-stretch:70%]">
+        <h2 className="mt-2.5 text-[27px] leading-[1.2] font-[620] tracking-[-0.02em] text-balance text-text-1">
           {item.title}
         </h2>
         <div className="mt-3.5 flex flex-wrap items-center gap-2.5 text-[13px] text-text-2">
@@ -368,7 +367,7 @@ function Card({ item, depth, maxHeight }: { item: ItemSummary; depth: number; ma
         </div>
       </header>
       {depth === 0 && (
-        <div className="min-h-0 flex-1 overflow-y-auto border-t border-line-1 px-7 py-5 [&_.prose]:text-[16px]">
+        <div className="min-h-0 flex-1 overflow-y-auto px-7 pt-1 pb-6 [&_.prose]:text-[16px]">
           {show ? (
             <>
               <div className="chrome mb-3 flex items-center gap-2 text-xs text-text-3">
@@ -404,13 +403,14 @@ function Finish() {
   ];
   return (
     <div className="relative flex flex-1 items-center justify-center overflow-hidden">
-      <div className="absolute inset-0 grid place-items-center opacity-80">
-        <div className="aspect-square h-[min(92%,760px)]">
-          <RadarScope targets={0} speed={0.35} />
-        </div>
-      </div>
+      <LampField
+        lit={0}
+        columns={14}
+        rows={16}
+        className="absolute inset-0 px-6 [mask-image:radial-gradient(closest-side,transparent_55%,#000)]"
+      />
       <div className="relative z-[1] flex max-w-[520px] flex-col items-center text-center">
-        <h1 className="display text-4xl text-text-1">
+        <h1 className="display text-3xl text-text-1">
           {s.queue.length ? "Session done" : "Nothing to sweep"}
         </h1>
         <p className="mt-3 text-md text-text-2">
@@ -421,10 +421,7 @@ function Finish() {
         {s.queue.length > 0 && (
           <dl className="mt-7 flex gap-2">
             {rows.map(([k, v]) => (
-              <div
-                key={k}
-                className="w-[92px] rounded-md bg-panel/80 px-3 py-2.5 shadow-[inset_0_0_0_1px_var(--line-2)]"
-              >
+              <div key={k} className="w-[84px] px-2 py-1">
                 <dd className="counter text-2xl text-text-1">{v}</dd>
                 <dt className="text-xs text-text-3">{k}</dt>
               </div>
@@ -500,7 +497,6 @@ function Deck() {
   }, [item?.id]);
 
   if (!item) return <Finish />;
-  const progress = s.index / Math.max(1, s.queue.length);
   return (
     <div data-session className="flex min-h-0 flex-1 flex-col items-center px-8 pt-5 pb-6">
       <div className="chrome flex w-full max-w-[920px] items-center gap-4">
@@ -508,16 +504,25 @@ function Deck() {
           {s.index + 1}
           <span className="text-text-3"> of {s.queue.length}</span>
         </span>
-        <Ticks
-          value={progress}
-          count={Math.min(72, Math.max(12, s.queue.length))}
-          className="flex-1"
-          height={10}
-          stretch
-        />
+        <span
+          role="progressbar"
+          aria-label="Cards left"
+          aria-valuemin={0}
+          aria-valuemax={s.queue.length}
+          aria-valuenow={s.index}
+          className="flex min-w-0 flex-1 gap-0.5"
+        >
+          {s.queue.slice(0, 120).map((q, i) => (
+            <span
+              key={q.id}
+              data-lit={i >= s.index ? "" : undefined}
+              className="lamp w-auto! min-w-0 flex-1!"
+            />
+          ))}
+        </span>
         <span className="flex gap-3 text-xs text-text-3">
           <span>
-            <b className="counter text-sm text-signal-text">{s.tally.swept}</b> swept
+            <b className="counter text-sm text-text-1">{s.tally.swept}</b> swept
           </span>
           <span>
             <b className="counter text-sm text-text-1">{s.tally.replied}</b> replied
@@ -565,7 +570,7 @@ function Deck() {
           <Keycap action="session.skip" label="Skip" icon="chevronRight" />
           <Keycap action="session.undo" label="Undo" icon="undo" />
         </div>
-        <p className="mt-3 text-xs text-text-4">Drag the card right to sweep or left to snooze.</p>
+        <p className="mt-3 text-xs text-text-3">Drag the card right to sweep or left to snooze.</p>
       </div>
     </div>
   );
@@ -597,7 +602,7 @@ export function SessionScreen() {
     );
   if (isPending || !ready) return <div className="flex-1" />;
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-tl-lg bg-ground">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-ground">
       <Deck />
     </div>
   );

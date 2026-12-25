@@ -42,7 +42,10 @@ impl Store {
                         out.insert(repo.node_id.clone(), Participation::Skipped);
                         continue;
                     }
-                    Some((id, _, _, _)) => id,
+                    Some((id, _, _, _)) => {
+                        crate::repos::rename_repo(&ctx.tx, id, &repo.owner, &repo.name)?;
+                        id
+                    }
                     None if allow_new => {
                         added = true;
                         crate::repos::upsert_remote_repo(ctx, &host, repo)?

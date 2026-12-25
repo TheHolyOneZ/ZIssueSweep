@@ -58,9 +58,10 @@ function Outline({ box, pad, className, dim }: Props) {
     const to = { x: box.x - pad, y: box.y - pad, width: box.w + pad * 2, height: box.h + pad * 2 };
     if (shown.current && moving())
       gsap.to(el, { ...to, autoAlpha: 1, duration: dur(0.22), ease: "sweep", overwrite: "auto" });
-    else if (moving())
-      gsap.fromTo(el, { ...to, autoAlpha: 0 }, { autoAlpha: 1, duration: dur(0.16), overwrite: "auto" });
-    else gsap.set(el, { ...to, autoAlpha: 1, overwrite: true });
+    else {
+      gsap.set(el, { ...to, autoAlpha: moving() ? 0 : 1, overwrite: true });
+      if (moving()) gsap.to(el, { autoAlpha: 1, duration: dur(0.16) });
+    }
     shown.current = true;
   }, [box?.x, box?.y, box?.w, box?.h, pad, box]);
   return (
@@ -69,7 +70,7 @@ function Outline({ box, pad, className, dim }: Props) {
         ref={ref}
         style={{ visibility: "hidden" }}
         className={cn(
-          "absolute top-0 left-0 rounded-[8px] shadow-[inset_0_0_0_1.5px_var(--signal-line),0_0_0_3px_var(--signal-soft)] transition-opacity duration-200",
+          "absolute top-0 left-0 rounded-md shadow-[inset_0_0_0_1.5px_var(--focus-line)] transition-opacity duration-200",
           dim && "opacity-35",
         )}
       />
@@ -134,7 +135,7 @@ function Brackets({ box, pad, className, dim }: Props) {
           }}
           style={{ width: ARM, height: ARM, visibility: "hidden" }}
           className={cn(
-            "absolute top-0 left-0 border-[1.5px] border-signal transition-opacity duration-200",
+            "absolute top-0 left-0 border-[1.5px] border-text-1 transition-opacity duration-200",
             c,
             dim && "opacity-35",
           )}

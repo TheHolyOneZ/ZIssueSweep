@@ -38,11 +38,11 @@ export function BulkBar() {
       aria-label="Bulk actions"
     >
       <span className="mr-auto text-sm font-[600] text-text-1">
-        <span className="counter text-signal-text">{count}</span> selected
+        <span className="counter text-text-1">{count}</span> selected
       </span>
       <Button
         size="sm"
-        tone="signal"
+        tone="lamp"
         icon="sweep"
         action="item.sweep"
         keys={primaryKey("item.sweep")}

@@ -257,7 +257,7 @@ export function AttachArea({
           onPaste={attach.onPaste}
           className={cn(
             "pr-10",
-            attach.over && "shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+            attach.over && "shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
             className,
           )}
           {...rest}

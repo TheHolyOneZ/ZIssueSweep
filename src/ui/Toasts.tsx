@@ -56,14 +56,14 @@ function ToastRow({ t }: { t: Toast }) {
       onPointerLeave={() => {
         paused.current = false;
       }}
-      className="chrome pointer-events-auto relative flex w-[380px] max-w-[calc(100vw-32px)] items-center gap-3 overflow-hidden rounded-md bg-raised py-2.5 pr-2 pl-3 shadow-lift ring-1 ring-line-2"
+      className="chrome pointer-events-auto relative flex w-[380px] max-w-[calc(100vw-32px)] items-center gap-3 overflow-hidden rounded-md bg-raised py-2.5 pr-2 pl-3 shadow-lift"
     >
       <Icon
         name={icon}
         size={16}
         className={cn(
           "shrink-0",
-          t.tone === "danger" ? "text-danger" : t.tone === "success" ? "text-open" : "text-signal-text",
+          t.tone === "danger" ? "text-danger" : t.tone === "success" ? "text-open" : "text-text-2",
         )}
       />
       <div className="min-w-0 flex-1">
@@ -104,7 +104,7 @@ function ToastRow({ t }: { t: Toast }) {
       </button>
       <span
         aria-hidden
-        className="absolute bottom-0 left-0 h-px bg-signal/70"
+        className="absolute bottom-0 left-0 h-0.5 bg-text-3"
         style={{
           width: `${Math.max(0, Math.min(100, (left / total.current) * 100))}%`,
           transition: "width 100ms linear",

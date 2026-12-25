@@ -7,13 +7,13 @@ import { toneOf } from "./look";
 type ViewTransitionDoc = Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
 
 const GROUND = {
-  night: "#0B1018",
+  night: "#0F1415",
   blackout: "#000000",
-  dusk: "#1A1F29",
-  forest: "#08110D",
+  dusk: "#242B2D",
+  forest: "#0A1710",
   contrast: "#000000",
-  day: "#EDF0F4",
-  sepia: "#EBE3D3",
+  day: "#DDE4E1",
+  sepia: "#E4DAC7",
 } as const;
 
 export type Palette = Exclude<Theme, "system">;

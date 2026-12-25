@@ -47,7 +47,7 @@ function eventLine(e: TimelineEvent): { icon: IconName; text: React.ReactNode; t
         icon: "assign",
         text: (
           <>
-            assigned <b className="font-[600] text-text-1">{e.assignee}</b>
+            assigned <b className="font-[550] text-text-2">{e.assignee}</b>
           </>
         ),
       };
@@ -56,7 +56,7 @@ function eventLine(e: TimelineEvent): { icon: IconName; text: React.ReactNode; t
         icon: "assign",
         text: (
           <>
-            unassigned <b className="font-[600] text-text-1">{e.assignee}</b>
+            unassigned <b className="font-[550] text-text-2">{e.assignee}</b>
           </>
         ),
       };
@@ -151,17 +151,12 @@ function eventLine(e: TimelineEvent): { icon: IconName; text: React.ReactNode; t
 function EventRow({ e }: { e: TimelineEvent }) {
   const line = eventLine(e);
   return (
-    <div className="relative flex min-h-8 items-center gap-2.5 pl-[11px] text-[13px] text-text-2">
-      <span
-        className={cn(
-          "relative z-[1] grid size-[22px] shrink-0 place-items-center rounded-full bg-panel shadow-[0_0_0_4px_var(--panel)]",
-          line.tone ?? "text-text-3",
-        )}
-      >
+    <div className="relative flex min-h-6 items-center gap-3 pl-[5px] text-[13px] text-text-3">
+      <span className={cn("grid size-[22px] shrink-0 place-items-center", line.tone ?? "text-text-3")}>
         <Icon name={line.icon} size={14} />
       </span>
       <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-        <b className="font-[600] text-text-1">{e.actor ?? "Someone"}</b>
+        <b className="font-[550] text-text-2">{e.actor ?? "Someone"}</b>
         {line.text}
         <span className="text-text-3" title={fullDate(e.at)}>
           {agoLong(e.at)}
@@ -171,17 +166,7 @@ function EventRow({ e }: { e: TimelineEvent }) {
   );
 }
 
-function CommentBlock({
-  detail,
-  c,
-  isBody,
-  newMarker,
-}: {
-  detail: ItemDetail;
-  c: Comment;
-  isBody?: boolean;
-  newMarker?: boolean;
-}) {
+function CommentBlock({ detail, c, isBody }: { detail: ItemDetail; c: Comment; isBody?: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(c.body);
   const [busy, setBusy] = useState(false);
@@ -204,18 +189,12 @@ function CommentBlock({
         c.pending && "opacity-60",
       )}
     >
-      <Avatar actor={c.author} size={32} className="relative z-[1] mt-0.5 shadow-[0_0_0_4px_var(--panel)]" />
-      <div
-        className={cn(
-          "min-w-0 flex-1 rounded-md bg-ground/50 px-4 pt-2.5 pb-3.5 shadow-[inset_0_0_0_1px_var(--line-1)]",
-          c.viewerDidAuthor && "shadow-[inset_0_0_0_1px_var(--line-2)]",
-          newMarker && "shadow-[inset_0_0_0_1px_var(--signal-line)]",
-        )}
-      >
-        <header className="chrome flex h-7 items-center gap-2 text-[13px]">
-          <b className="truncate font-[650] text-text-1">{c.author?.login ?? "ghost"}</b>
+      <Avatar actor={c.author} size={32} className="mt-0.5" />
+      <div className="min-w-0 flex-1">
+        <header className="chrome flex h-6 items-center gap-2 text-[13px]">
+          <b className="truncate font-[620] text-text-1">{c.author?.login ?? "ghost"}</b>
           {c.authorAssociation && c.authorAssociation !== "NONE" && (
-            <span className="rounded-xs px-1.5 text-[11px] font-[600] text-text-3 capitalize shadow-[inset_0_0_0_1px_var(--line-2)]">
+            <span className="rounded-xs bg-press px-1.5 text-[11px] font-[600] text-text-2 capitalize">
               {c.authorAssociation.toLowerCase()}
             </span>
           )}
@@ -223,7 +202,7 @@ function CommentBlock({
             {isBody ? "opened this" : "commented"} {agoLong(c.createdAt)}
           </span>
           {c.edited && <span className="text-text-4">edited</span>}
-          {c.pending && <span className="text-signal-text">sending</span>}
+          {c.pending && <span className="text-text-2">sending</span>}
           <span className="ml-auto flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/c:opacity-100 focus-within:opacity-100">
             <IconButton
               icon="quote"
@@ -334,13 +313,8 @@ function ReviewBlock({ r }: { r: Review }) {
         : { icon: "eye" as const, text: "reviewed", tone: "text-text-3" };
   return (
     <div className="flex flex-col gap-2">
-      <div className="relative flex min-h-8 items-center gap-2.5 pl-[11px] text-[13px] text-text-2">
-        <span
-          className={cn(
-            "relative z-[1] grid size-[22px] place-items-center rounded-full bg-panel shadow-[0_0_0_4px_var(--panel)]",
-            look.tone,
-          )}
-        >
+      <div className="relative flex min-h-6 items-center gap-3 pl-[5px] text-[13px] text-text-3">
+        <span className={cn("grid size-[22px] place-items-center", look.tone)}>
           <Icon name={look.icon} size={14} />
         </span>
         <b className="font-[600] text-text-1">{r.author?.login ?? "ghost"}</b>
@@ -350,7 +324,7 @@ function ReviewBlock({ r }: { r: Review }) {
         </span>
       </div>
       {r.bodyHtml.trim() && (
-        <div className="ml-11 rounded-md bg-ground/50 px-4 py-3 shadow-[inset_0_0_0_1px_var(--line-1)]">
+        <div className="ml-11">
           <Markdown html={r.bodyHtml} />
         </div>
       )}
@@ -385,29 +359,28 @@ export function Timeline({ detail }: { detail: ItemDetail }) {
   ].sort((a, b) => a.at - b.at);
   const firstNew = s.newComments > 0 ? detail.comments.length - s.newComments : -1;
   return (
-    <div className="relative flex flex-col gap-4">
-      <span aria-hidden className="absolute top-4 bottom-4 left-[22px] w-px bg-line-1" />
+    <div className="flex flex-col gap-3">
       <CommentBlock detail={detail} c={body} isBody />
       {entries.map((en, idx) => {
         if (en.type === "event") return <EventRow key={`e-${en.e.kind}-${en.at}-${idx}`} e={en.e} />;
         if (en.type === "review") return <ReviewBlock key={en.r.id} r={en.r} />;
         const isFirstNew = en.index === firstNew;
         return (
-          <div key={en.c.id} className="flex flex-col gap-4">
+          <div key={en.c.id} className="mt-3 flex flex-col gap-4">
             {isFirstNew && (
               <div
                 role="separator"
-                className="relative flex items-center gap-3 pl-12"
+                className="flex items-center gap-3 pl-11"
                 aria-label={`${s.newComments} new comments`}
               >
-                <span className="h-px flex-1 bg-signal-line" />
-                <span className="chrome text-xs font-[650] text-signal-text">
+                <span aria-hidden data-lit="" className="lamp" />
+                <span className="chrome text-xs font-[620] text-signal-text">
                   {s.newComments === 1 ? "1 new comment" : `${s.newComments} new comments`}
                 </span>
-                <span className="h-px w-6 bg-signal-line" />
+                <span className="h-px flex-1 bg-line-2" />
               </div>
             )}
-            <CommentBlock detail={detail} c={en.c} newMarker={firstNew >= 0 && en.index >= firstNew} />
+            <CommentBlock detail={detail} c={en.c} />
           </div>
         );
       })}

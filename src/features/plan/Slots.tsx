@@ -28,9 +28,9 @@ export function Slots({
           key={i}
           style={{ transitionDelay: `${i * 18}ms` }}
           className={cn(
-            "min-w-[3px] flex-1 rounded-[2px] transition-colors duration-300",
+            "min-w-[3px] flex-1 rounded-[1px] transition-colors duration-300",
             size === "sm" ? "h-[4px]" : "h-[6px]",
-            i >= limit ? "bg-danger" : i < done ? "bg-open" : i < used ? "bg-signal" : "bg-line-2",
+            i >= limit ? "bg-danger" : i < done ? "bg-open" : i < used ? "bg-text-2" : "bg-line-2",
           )}
         />
       ))}

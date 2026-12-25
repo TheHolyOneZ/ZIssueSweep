@@ -19,7 +19,7 @@ env:
 
 jobs:
   check:
-    name: Does this release need a build
+    name: Does this need a build
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.look.outputs.build }}
@@ -28,16 +28,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=0
+          build=true
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then
-            files=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length' || echo 0)
+            published=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" --jq .published_at 2>/dev/null || true)
+            if at=$(date -d "$published" +%s 2>/dev/null) && [ -n "$published" ] && [ $(( $(date +%s) - at )) -lt 900 ]; then
+              echo "$GITHUB_REF_NAME was published just now, which is what created this tag. Nothing to build."
+              build=false
+            fi
           fi
-          if [ "${files:-0}" -gt 0 ]; then
-            echo "$GITHUB_REF_NAME already has $files files, so they stay as they are."
-            echo "build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
 
   windows:
     name: Windows (NSIS and MSI)
@@ -180,12 +179,16 @@ jobs:
     name: Draft release
     needs: [windows, macos, linux]
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Read the version
-        id: version
-        run: echo "number=$(jq -r .version src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=v$version" >> "$GITHUB_ENV"
 
       - uses: actions/download-artifact@v4
         with:
@@ -201,24 +204,53 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
-      - uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || format('v{0}', steps.version.outputs.number) }}
-          name: ZIssueSweep v${{ steps.version.outputs.number }}
-          draft: true
-          prerelease: false
-          files: out/*
-          body: |
-            Every issue and pull request from every repository you work on, in one keyboard-driven inbox. Downloads, the sign-in guide and screenshots are also on https://zsync.eu/zissuesweep/.
+      - name: Write the release text from the changelog
+        run: |
+          awk -v v="$VERSION" '$0 == "## " v { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md | sed '/./,$!d' > body.md
+          if [ ! -s body.md ]; then
+            echo "::error::CHANGELOG.md has no section for $VERSION"
+            exit 1
+          fi
+          {
+            echo
+            echo "**Which file:** Windows takes the setup \`.exe\` or the \`.msi\`, macOS (Apple silicon and Intel) the \`.dmg\`, Debian, Ubuntu and Mint the \`.deb\`, Fedora and openSUSE the \`.rpm\`, any other Linux the \`.AppImage\`. The builds are not signed, so Windows and macOS warn the first time: choose More info, then Run anyway, or right-click the app and choose Open."
+          } >> body.md
+          cat body.md
 
-            The builds are not signed, so each system warns the first time.
+      - name: Remove older drafts for this tag
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\" and .draft) | .id" |
+            while read -r id; do
+              echo "Deleting draft $id"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            done
 
-            Windows: use the setup .exe (installs for you alone, no administrator needed) or the .msi. If SmartScreen says the publisher is unknown, press More info, then Run anyway.
+      - name: Move an existing tag to this commit
+        run: |
+          old=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+            --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+          if [ -z "$old" ]; then
+            echo "$TAG does not exist yet. Publishing the draft creates it."
+          elif [ "$old" = "$GITHUB_SHA" ]; then
+            echo "$TAG is already at $GITHUB_SHA"
+          else
+            echo "$TAG was at $old and moves to $GITHUB_SHA"
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true --silent
+          fi
 
-            macOS: one .dmg for both Apple silicon and Intel Macs. Open it and drag ZIssueSweep to Applications. If Gatekeeper refuses it, right-click the app and choose Open, or run `xattr -dr com.apple.quarantine /Applications/ZIssueSweep.app` once.
-
-            Linux: the .deb is for Debian, Ubuntu and Mint, the .rpm for Fedora and openSUSE, and the .AppImage runs on most other distributions after `chmod +x`.
-
-            Signing in: use the GitHub CLI (`gh auth login`), a personal access token, or your browser through your own OAuth App. The app walks you through each one.
-
-            SHA256SUMS.txt lists the checksum of every file.
+      - name: Create the draft
+        run: |
+          id=$(jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" --arg name "ZIssueSweep $TAG" --rawfile body body.md \
+            '{tag_name: $tag, target_commitish: $sha, name: $name, body: $body, draft: true, prerelease: false}' |
+            gh api -X POST "repos/$GITHUB_REPOSITORY/releases" --input - --jq .id)
+          echo "Draft $id"
+          for file in out/*; do
+            echo "Uploading $(basename "$file")"
+            gh api -X POST -H "Content-Type: application/octet-stream" --input "$file" --silent \
+              "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=$(basename "$file")"
+          done
+          want=$(find out -type f | wc -l)
+          have=$(gh api "repos/$GITHUB_REPOSITORY/releases/$id/assets?per_page=100" --jq length)
+          echo "$have of $want files are on the draft"
+          test "$have" = "$want"

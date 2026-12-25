@@ -206,7 +206,7 @@ export function CalendarView() {
             data-drop="tray"
             onClick={() => setPanelOpen(true)}
             aria-label="Show the issues panel"
-            className="chrome flex w-10 shrink-0 flex-col items-center gap-2 rounded-lg bg-ground/50 pt-3 text-text-3 shadow-[inset_0_0_0_1px_var(--line-1)] hover:text-text-1 data-[over=1]:bg-signal-soft"
+            className="chrome flex w-10 shrink-0 flex-col items-center gap-2 rounded-lg bg-ground/70 shadow-[inset_0_0_0_1px_var(--edge)] pt-3 text-text-3 hover:text-text-1 data-[over=1]:bg-press"
           >
             <Icon name="chevronRight" size={14} />
             <span className="text-xs font-[600] [writing-mode:vertical-rl]">Issues</span>
@@ -224,14 +224,14 @@ export function CalendarView() {
               data-drop={d}
               aria-label={fullDay(d)}
               className={cn(
-                "flex flex-col rounded-lg shadow-[inset_0_0_0_1px_var(--line-1)] transition-[background-color,box-shadow]",
+                "flex flex-col rounded-lg shadow-[inset_0_0_0_1px_var(--edge)] transition-colors",
                 off && items.length === 0
-                  ? "min-w-[104px] flex-[0.55] bg-sunken/40"
+                  ? "min-w-[104px] flex-[0.55] bg-ground/30"
                   : off
-                    ? "min-w-[150px] flex-1 bg-sunken/40"
-                    : "min-w-[150px] flex-1 bg-ground/50",
-                isToday && "shadow-[inset_0_0_0_1px_var(--signal-line)]",
-                "data-[over=1]:bg-signal-soft data-[over=1]:shadow-[inset_0_0_0_1px_var(--signal-line)]",
+                    ? "min-w-[150px] flex-1 bg-ground/30"
+                    : "min-w-[150px] flex-1 bg-ground/70",
+                isToday && "shadow-[inset_0_0_0_1.5px_var(--line-3)]",
+                "data-[over=1]:bg-press",
               )}
             >
               <header className="chrome flex shrink-0 flex-col gap-1.5 px-3 pt-2.5 pb-2">
@@ -239,7 +239,7 @@ export function CalendarView() {
                   <span
                     className={cn(
                       "text-xs font-[600]",
-                      isToday ? "text-signal-text" : past || off ? "text-text-4" : "text-text-3",
+                      isToday ? "text-text-1" : past || off ? "text-text-4" : "text-text-3",
                     )}
                   >
                     {isToday ? "Today" : weekdayShort(d)}

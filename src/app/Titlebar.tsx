@@ -1,8 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { primaryKey } from "@/actions/registry";
-import { useAccounts, useAppInfo } from "@/data/hooks";
+import { useAccounts, useAppInfo, useCounts } from "@/data/hooks";
 import { inTauri } from "@/data/ipc";
-import { Icon } from "@/icons/Icon";
+import { Icon, type IconName } from "@/icons/Icon";
 import { liveBudget } from "@/lib/budget";
 import { Avatar } from "@/ui/Avatar";
 import { Button } from "@/ui/Button";
@@ -11,38 +11,21 @@ import { IconButton } from "@/ui/IconButton";
 import { Kbd } from "@/ui/Kbd";
 import { Popover } from "@/ui/Popover";
 import { Ticks } from "@/ui/Ticks";
+import { Tooltip } from "@/ui/Tooltip";
 import { Logo } from "./Logo";
-import { go, useNav, useRouteBase } from "./nav";
-import { SyncDial, SyncLine } from "./SyncDial";
+import { DEFAULTS, go, type Section, useNav } from "./nav";
+import { SyncDial } from "./SyncDial";
 import { useUi } from "./stores";
 
-const TITLES: Record<string, string> = {
-  inbox: "Inbox",
-  pulls: "Pull requests",
-  plan: "Plan",
-  board: "Board",
-  overview: "Overview",
-  activity: "Activity",
-  repos: "Repositories",
-  settings: "Settings",
-  session: "Sweep session",
-  onboarding: "Welcome",
-};
-
-const LENS_TITLES: Record<string, string> = {
-  inbox: "Unread",
-  review: "Review requests",
-  assigned: "Assigned",
-  mentioned: "Mentioned",
-  needsReply: "Needs reply",
-  created: "Created by me",
-  stale: "Stale",
-  snoozed: "Snoozed",
-  today: "Planned today",
-  open: "Open",
-  closed: "Closed",
-  all: "Everything",
-};
+const TABS: { section: Section; icon: IconName; label: string; action: string }[] = [
+  { section: "inbox", icon: "inbox", label: "Inbox", action: "nav.inbox" },
+  { section: "pulls", icon: "pulls", label: "Pull requests", action: "nav.pulls" },
+  { section: "plan", icon: "calendar", label: "Plan", action: "nav.plan" },
+  { section: "board", icon: "board", label: "Board", action: "nav.board" },
+  { section: "overview", icon: "overview", label: "Overview", action: "nav.overview" },
+  { section: "activity", icon: "activity", label: "Activity", action: "nav.activity" },
+  { section: "repos", icon: "repos", label: "Repositories", action: "nav.repos" },
+];
 
 function win(fn: (w: ReturnType<typeof getCurrentWindow>) => Promise<unknown>) {
   if (!inTauri) return;
@@ -138,19 +121,82 @@ function Accounts() {
   );
 }
 
+function Tabs() {
+  const section = useNav((s) => s.route.section);
+  const { data: counts } = useCounts({ scope: "all", lens: "inbox", q: "" }, []);
+  const of = (lens: string) => counts?.lenses.find((l) => l.lens === lens)?.count ?? 0;
+  const badge: Partial<Record<Section, { n: number; lit: boolean }>> = {
+    inbox: { n: of("inbox"), lit: true },
+    pulls: { n: of("review"), lit: true },
+    plan: { n: of("today"), lit: false },
+  };
+  return (
+    <nav aria-label="Sections" data-tour="rail" className="chrome flex shrink-0 items-center gap-0.5">
+      {TABS.map((t) => {
+        const active = section === t.section;
+        const b = badge[t.section];
+        return (
+          <Tooltip key={t.section} label={t.label} keys={primaryKey(t.action)} placement="bottom">
+            <button
+              type="button"
+              aria-label={t.label}
+              aria-current={active ? "page" : undefined}
+              data-action={t.action}
+              onClick={() => go({ section: t.section })}
+              className={cn(
+                "flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm font-[550] transition-colors duration-150",
+                active ? "bg-raised text-text-1" : "text-text-2 hover:bg-hover hover:text-text-1",
+              )}
+            >
+              <Icon name={t.icon} size={16} className="shrink-0 min-[1180px]:hidden" />
+              <span className="hidden min-[1180px]:inline">{t.label}</span>
+              {!!b?.n && (
+                <span className={cn("counter text-xs", b.lit ? "text-signal-text" : "text-text-3")}>
+                  {b.n > 999 ? "999+" : b.n}
+                </span>
+              )}
+            </button>
+          </Tooltip>
+        );
+      })}
+    </nav>
+  );
+}
+
+function SessionButton() {
+  const active = useNav((s) => s.route.section === "session");
+  const { data: counts } = useCounts({ scope: "all", lens: "inbox", q: "" }, []);
+  const n = counts?.session ?? 0;
+  return (
+    <Button
+      size="sm"
+      tone={n && !active ? "lamp" : "default"}
+      icon="session"
+      data-action="nav.session"
+      aria-label="Start a sweep session"
+      title={n ? `Sweep session: ${n} unread, one card at a time` : "Sweep session"}
+      onClick={() => go({ ...DEFAULTS.session })}
+    >
+      <span className="hidden min-[1020px]:inline">Sweep</span>
+      {n > 0 && <span className="num min-[1020px]:ml-1.5">{n > 999 ? "999+" : n}</span>}
+    </Button>
+  );
+}
+
+const WIN_BUTTON = "grid h-8 w-9 place-items-center rounded-sm text-text-3 hover:bg-hover hover:text-text-1";
+
 export function Titlebar({ minimal }: { minimal?: boolean }) {
-  const route = useRouteBase();
   const depth = useNav((s) => s.depth);
   const maxDepth = useNav((s) => s.maxDepth);
+  const settings = useNav((s) => s.route.section === "settings");
   const { data: info } = useAppInfo();
   const mac = info?.platform === "macos";
-  const crumb = route.section === "inbox" || route.section === "pulls" ? LENS_TITLES[route.lens] : null;
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: double-clicking the window title bar maximizes, like every desktop app
     <header
       data-tauri-drag-region
       className={cn(
-        "chrome relative z-[30] flex h-[var(--titlebar-h)] shrink-0 items-center gap-1 bg-ground pr-1",
+        "chrome relative z-[30] flex h-[var(--titlebar-h)] shrink-0 items-center gap-1 bg-ground pr-1.5",
         mac ? "pl-[84px]" : "pl-3",
       )}
       onDoubleClick={(e) => {
@@ -158,69 +204,70 @@ export function Titlebar({ minimal }: { minimal?: boolean }) {
       }}
     >
       {!mac && (
-        <span className="mr-2 flex items-center" data-tauri-drag-region>
+        <span className="mr-1.5 flex items-center" data-tauri-drag-region>
           <Logo size={20} />
         </span>
       )}
       {!minimal && (
-        <IconButton
-          icon="back"
-          label="Back"
-          tipKeys={primaryKey("nav.back")}
-          size="sm"
-          disabled={depth <= 0}
-          onClick={() => useNav.getState().back()}
-        />
+        <>
+          <IconButton
+            icon="back"
+            label="Back"
+            tipKeys={primaryKey("nav.back")}
+            size="xs"
+            tone="ghost"
+            disabled={depth <= 0}
+            onClick={() => useNav.getState().back()}
+          />
+          <IconButton
+            icon="forward"
+            label="Forward"
+            tipKeys={primaryKey("nav.forward")}
+            size="xs"
+            tone="ghost"
+            className="mr-1.5"
+            disabled={depth >= maxDepth}
+            onClick={() => useNav.getState().forward()}
+          />
+          <Tabs />
+        </>
       )}
+      <div data-tauri-drag-region className="h-full min-w-4 flex-1" />
       {!minimal && (
-        <IconButton
-          icon="forward"
-          label="Forward"
-          tipKeys={primaryKey("nav.forward")}
-          size="sm"
-          disabled={depth >= maxDepth}
-          onClick={() => useNav.getState().forward()}
-        />
-      )}
-      <div
-        data-tauri-drag-region
-        className="ml-2 flex min-w-0 items-center gap-1.5 text-sm [font-stretch:92%]"
-      >
-        <span data-tauri-drag-region className="font-[600] text-text-1">
-          {TITLES[route.section]}
-        </span>
-        {crumb && (
-          <>
-            <Icon name="chevronRight" size={12} className="text-text-4" />
-            <span data-tauri-drag-region className="truncate text-text-3">
-              {crumb}
-            </span>
-          </>
-        )}
-      </div>
-      <div data-tauri-drag-region className="flex flex-1 justify-center px-4">
-        {!minimal && (
+        <>
           <button
             type="button"
+            aria-label="Search or run a command"
             onClick={() => useUi.getState().open("palette")}
             data-tour="palette"
-            className="group/pal flex h-7 w-full max-w-[420px] items-center gap-2 rounded-sm bg-sunken px-2.5 text-sm text-text-3 shadow-[inset_0_0_0_1px_var(--line-1)] transition-shadow hover:shadow-[inset_0_0_0_1px_var(--line-3)]"
+            className="flex h-8 items-center gap-2 rounded-sm px-2 text-sm text-text-3 transition-colors hover:bg-hover hover:text-text-1 min-[1380px]:mr-1 min-[1380px]:w-[210px] min-[1380px]:bg-panel min-[1380px]:px-2.5"
           >
-            <Icon name="search" size={14} />
-            <span className="flex-1 truncate text-left">Search or run a command</span>
-            <Kbd keys="mod+k" />
+            <Icon name="search" size={15} />
+            <span className="hidden flex-1 truncate text-left min-[1380px]:inline">Search or run</span>
+            <Kbd keys="mod+k" className="hidden! min-[1380px]:inline-flex!" />
           </button>
-        )}
-      </div>
-      {!minimal && <SyncDial />}
-      {!minimal && <Accounts />}
+          <SessionButton />
+          <SyncDial />
+          <Accounts />
+          <IconButton
+            icon="settings"
+            label="Settings"
+            tipKeys={primaryKey("nav.settings")}
+            action="nav.settings"
+            size="md"
+            aria-current={settings ? "page" : undefined}
+            className={settings ? "bg-raised text-text-1" : undefined}
+            onClick={() => go({ section: "settings" })}
+          />
+        </>
+      )}
       {!mac && (
         <div className="ml-1 flex items-center">
           <button
             type="button"
             aria-label="Minimize"
             onClick={() => win((w) => w.minimize())}
-            className="grid h-8 w-10 place-items-center rounded-sm text-text-3 hover:bg-hover hover:text-text-1"
+            className={WIN_BUTTON}
           >
             <Icon name="winMin" size={14} />
           </button>
@@ -228,7 +275,7 @@ export function Titlebar({ minimal }: { minimal?: boolean }) {
             type="button"
             aria-label="Maximize"
             onClick={() => win((w) => w.toggleMaximize())}
-            className="grid h-8 w-10 place-items-center rounded-sm text-text-3 hover:bg-hover hover:text-text-1"
+            className={WIN_BUTTON}
           >
             <Icon name="winMax" size={12} />
           </button>
@@ -236,13 +283,12 @@ export function Titlebar({ minimal }: { minimal?: boolean }) {
             type="button"
             aria-label="Close window"
             onClick={() => win((w) => w.close())}
-            className="grid h-8 w-10 place-items-center rounded-sm text-text-3 hover:bg-danger hover:text-white"
+            className={cn(WIN_BUTTON, "hover:bg-danger hover:text-white")}
           >
             <Icon name="winClose" size={14} />
           </button>
         </div>
       )}
-      <SyncLine />
     </header>
   );
 }

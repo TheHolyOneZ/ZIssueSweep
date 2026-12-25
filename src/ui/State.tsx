@@ -28,9 +28,11 @@ export function StateIcon({
   item,
   size = 16,
   className,
+  quiet,
 }: {
   item: Pick<ItemSummary, "kind" | "state" | "stateReason"> & { pr?: ItemSummary["pr"] };
   size?: number;
+  quiet?: boolean;
   className?: string;
 }) {
   const look = stateLook(item.kind, item.state, item.stateReason, item.pr?.draft);
@@ -38,7 +40,7 @@ export function StateIcon({
     <Icon
       name={look.icon}
       size={size}
-      className={cn("shrink-0", look.color, className)}
+      className={cn("shrink-0", quiet && item.state === "open" ? "text-text-3" : look.color, className)}
       aria-label={look.label}
     />
   );
@@ -50,9 +52,9 @@ export function StatePill({ item }: { item: Pick<ItemSummary, "kind" | "state" |
     <span
       data-state-pill
       className={cn(
-        "chrome inline-flex h-6 items-center gap-1.5 rounded-full pr-2.5 pl-1.5 text-xs font-[600] [font-stretch:90%]",
+        "chrome inline-flex h-6 items-center gap-1.5 rounded-xs pr-2 pl-1.5 text-xs font-[600]",
         look.color,
-        "bg-[color-mix(in_oklab,currentColor_13%,transparent)] shadow-[inset_0_0_0_1px_color-mix(in_oklab,currentColor_30%,transparent)]",
+        "bg-[color-mix(in_oklab,currentColor_13%,transparent)]",
       )}
     >
       <Icon name={look.icon} size={14} />

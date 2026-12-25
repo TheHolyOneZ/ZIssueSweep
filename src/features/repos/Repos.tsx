@@ -43,7 +43,7 @@ function Toggle({
       size="xs"
       tone={on ? "default" : "ghost"}
       aria-pressed={on}
-      className={on ? "text-signal-text" : ""}
+      className={on ? "text-text-1" : ""}
       onClick={onClick}
     />
   );
@@ -61,7 +61,7 @@ function HuePicker({ repo, onPick }: { repo: Repo; onPick: (hue: number) => void
           aria-label={`Color for ${repo.fullName}`}
           className="grid size-6 place-items-center rounded-xs hover:bg-hover"
         >
-          <span className="size-3 rounded-[3px] bg-repo-hue" style={hueVars(current)} />
+          <span className="size-2.5 rounded-full bg-repo-hue" style={hueVars(current)} />
         </button>
       }
     >
@@ -78,7 +78,7 @@ function HuePicker({ repo, onPick }: { repo: Repo; onPick: (hue: number) => void
                   close();
                 }}
                 className={cn(
-                  "size-5 rounded-[4px] bg-repo-hue transition-transform hover:scale-110",
+                  "size-5 rounded-full bg-repo-hue transition-transform hover:scale-110",
                   safeHue(h) === safeHue(current) && "ring-2 ring-text-1 ring-offset-1 ring-offset-raised",
                 )}
                 style={hueVars(h)}
@@ -304,8 +304,8 @@ export function ReposScreen() {
     errors: repos?.filter((r) => r.error).length ?? 0,
   };
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
-      <header className="chrome flex shrink-0 flex-col gap-4 px-10 pt-8 pb-4">
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-panel">
+      <header className="chrome flex shrink-0 flex-col gap-3 px-6 pt-5 pb-2">
         <div className="flex items-center gap-3">
           <SectionTitle text="Repositories" className="flex-1" />
           <Button
@@ -353,7 +353,7 @@ export function ReposScreen() {
           <span />
         </div>
       </header>
-      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-10 pb-10">
+      <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto px-6 pb-10">
         {!isPending && list.length === 0 ? (
           <Empty
             icon="repos"
@@ -391,9 +391,9 @@ export function ReposScreen() {
                             item: null,
                           })
                         }
-                        className="mono block max-w-full truncate text-left text-[12.5px] text-text-1 hover:underline"
+                        className="block max-w-full truncate text-left text-sm font-[550] text-text-1 hover:underline"
                       >
-                        <span className="text-text-3">{r.owner}/</span>
+                        <span className="font-[450] text-text-3">{r.owner}/</span>
                         {r.name}
                       </button>
                       <span className="flex items-center gap-1.5 truncate text-xs text-text-3">
@@ -419,7 +419,7 @@ export function ReposScreen() {
                   <span
                     className={cn(
                       "counter text-right text-sm",
-                      r.unread ? "text-signal-text" : "text-text-4",
+                      r.unread ? "text-signal-text" : "text-text-3",
                     )}
                   >
                     {r.unread}

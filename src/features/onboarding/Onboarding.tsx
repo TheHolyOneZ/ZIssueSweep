@@ -10,7 +10,7 @@ import { gsap } from "@/motion/gsap";
 import { dur, moving } from "@/motion/level";
 import { Button } from "@/ui/Button";
 import { cn } from "@/ui/cx";
-import { RadarScope } from "@/ui/RadarScope";
+import { LampField } from "@/ui/LampField";
 import { Ticks } from "@/ui/Ticks";
 
 type Step = "welcome" | "connect" | "sweep";
@@ -39,7 +39,7 @@ function FirstSweep() {
             : `${PHASES[sync?.phase ?? "idle"]}${sync?.current ? `: ${sync.current}` : ""}. The first sweep takes a minute or two with many repositories.`}
         </p>
       </div>
-      <Ticks value={frac} count={64} height={14} stretch />
+      <Ticks value={frac} count={64} height={10} stretch />
       <div className="flex items-center gap-3">
         <Button
           tone="signal"
@@ -93,9 +93,10 @@ export function Onboarding() {
           {steps.map((s, i) => (
             <span
               key={s}
+              data-lit={i <= steps.indexOf(step) ? "" : undefined}
               className={cn(
-                "h-1 rounded-full transition-all duration-300",
-                i <= steps.indexOf(step) ? "w-8 bg-signal" : "w-4 bg-line-3",
+                "lamp transition-[width] duration-300",
+                i <= steps.indexOf(step) ? "w-8!" : "w-4!",
               )}
             />
           ))}
@@ -141,9 +142,13 @@ export function Onboarding() {
         </div>
       </div>
       <div aria-hidden className="pointer-events-none absolute inset-0 lg:relative">
-        <div className="absolute top-1/2 left-1/2 aspect-square h-[min(110%,920px)] -translate-x-1/2 -translate-y-1/2 opacity-40 lg:opacity-100">
-          <RadarScope targets={step === "welcome" ? 3 : 7} speed={step === "sweep" ? 1.1 : 0.55} />
-        </div>
+        <LampField
+          lit={step === "welcome" ? 0.12 : step === "connect" ? 0.2 : 0.34}
+          alive
+          columns={9}
+          rows={18}
+          className="absolute inset-0 px-8 opacity-25 lg:opacity-100"
+        />
       </div>
     </div>
   );

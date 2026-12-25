@@ -28,7 +28,7 @@ function Header({ view }: { view: View }) {
   const { data: queue } = useQueue(view === "today" ? undefined : recipe);
   const today = counts?.lenses.find((l) => l.lens === "today")?.count;
   return (
-    <header className="chrome flex shrink-0 flex-col gap-2 px-4 pt-4 shadow-[inset_0_-1px_0_var(--line-1)]">
+    <header className="chrome flex shrink-0 flex-col gap-2 px-4 pt-3.5 shadow-[inset_0_-1px_0_var(--line-1)]">
       <div className="flex min-h-9 items-center gap-3">
         <SectionTitle text="Plan" className="min-w-0 flex-1" />
         {view !== "calendar" && (
@@ -57,13 +57,13 @@ function Header({ view }: { view: View }) {
               aria-selected={view === t.value}
               onClick={() => go({ tab: t.value, item: null }, { replace: true })}
               className={cn(
-                "relative flex h-10 items-center gap-2 rounded-t-sm px-3 text-[15px] font-[600] transition-colors",
+                "relative flex h-9 items-center gap-2 px-2.5 text-sm font-[600] transition-colors",
                 view === t.value
-                  ? "text-text-1 after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:rounded-full after:bg-signal"
+                  ? "text-text-1 after:absolute after:inset-x-2 after:bottom-0 after:h-[2px] after:bg-text-1"
                   : "text-text-3 hover:bg-hover hover:text-text-1",
               )}
             >
-              <Icon name={t.icon} size={16} className={view === t.value ? "text-signal-text" : undefined} />
+              <Icon name={t.icon} size={16} className={view === t.value ? "text-text-1" : undefined} />
               {t.label}
               {t.count != null && <span className="num text-xs font-[550] text-text-3">{t.count}</span>}
             </button>
@@ -110,12 +110,12 @@ function ListLayout({ view }: { view: View }) {
       )}
       {sheet ? (
         item != null && (
-          <div className="absolute inset-0 z-[15] flex flex-col bg-panel">
+          <div className="absolute inset-0 reading z-[15] flex flex-col">
             <DetailPane id={item} />
           </div>
         )
       ) : (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="reading flex min-h-0 min-w-0 flex-1 flex-col">
           <DetailPane id={item} />
         </div>
       )}
@@ -132,7 +132,7 @@ function CalendarLayout() {
       {item != null && (
         <aside
           aria-label="Open item"
-          className="absolute inset-y-0 right-0 z-[15] flex w-[min(640px,62%)] flex-col bg-panel shadow-[-24px_0_48px_-24px_rgb(0_0_0/0.55),inset_1px_0_0_var(--line-2)]"
+          className="absolute inset-y-0 right-0 z-[15] flex w-[min(640px,62%)] reading flex-col shadow-[-24px_0_48px_-24px_rgb(0_0_0/0.55)]"
         >
           <DetailPane id={item} />
         </aside>
@@ -152,7 +152,7 @@ export function PlanScreen() {
   }, []);
   return (
     <div className="flex min-h-0 min-w-0 flex-1">
-      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-tl-lg bg-panel shadow-[inset_0_1px_0_var(--line-1),inset_1px_0_0_var(--line-1)]">
+      <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden bg-panel">
         {view === "calendar" ? <CalendarLayout /> : <ListLayout view={view} />}
       </div>
     </div>

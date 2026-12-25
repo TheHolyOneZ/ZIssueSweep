@@ -143,7 +143,7 @@ export function Reactions({
           className={cn(
             "chrome flex h-6 items-center gap-1.5 rounded-full px-2 text-xs transition-[background-color,box-shadow] duration-150",
             g.viewerHasReacted
-              ? "bg-signal-soft text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]"
+              ? "bg-press text-text-1 shadow-[inset_0_0_0_1.5px_var(--focus-line)]"
               : "text-text-2 shadow-[inset_0_0_0_1px_var(--line-2)] hover:shadow-[inset_0_0_0_1px_var(--line-3)]",
           )}
         >

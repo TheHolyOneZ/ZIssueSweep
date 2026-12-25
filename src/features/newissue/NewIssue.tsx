@@ -100,7 +100,7 @@ function useDebounced<T>(value: T, ms: number): T {
 function RepoSwatch({ target }: { target: Pick<Target, "fullName" | "hue"> }) {
   return (
     <span
-      className="size-2.5 shrink-0 rounded-[3px] bg-repo-hue"
+      className="size-2.5 shrink-0 rounded-full bg-repo-hue"
       style={hueVars(target.hue ?? hueFromName(target.fullName))}
     />
   );
@@ -192,7 +192,7 @@ function RepoPicker({
           className={cn(
             "group/rp flex w-full items-center gap-3 rounded-md px-3 text-left transition-shadow",
             "bg-sunken shadow-[inset_0_0_0_1px_var(--line-2)] hover:shadow-[inset_0_0_0_1px_var(--line-3)]",
-            "data-[open]:shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+            "data-[open]:shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
             target ? "min-h-14 py-2.5" : "h-12",
           )}
         >
@@ -200,7 +200,7 @@ function RepoPicker({
             <>
               <RepoSwatch target={target} />
               <span className="min-w-0 flex-1">
-                <span className="mono block truncate text-[15px] text-text-1">{target.fullName}</span>
+                <span className="block truncate text-[15px] font-[600] text-text-1">{target.fullName}</span>
                 {target.description && (
                   <span className="mt-0.5 block truncate text-xs text-text-3">{target.description}</span>
                 )}
@@ -290,7 +290,7 @@ function TemplateTabs({
             className={cn(
               "chrome flex h-8 items-center gap-1.5 rounded-sm px-3 text-sm font-[550] transition-[background-color,color,box-shadow] duration-150 [font-stretch:94%]",
               on
-                ? "bg-raised text-text-1 shadow-[inset_0_0_0_1px_var(--signal-line)]"
+                ? "bg-raised text-text-1 shadow-[inset_0_0_0_1px_var(--focus-line)]"
                 : "text-text-3 shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-text-1 hover:shadow-[inset_0_0_0_1px_var(--line-3)]",
             )}
           >
@@ -344,7 +344,7 @@ function SimilarList({
                 className={cn("shrink-0", look.color)}
                 aria-label={look.label}
               />
-              <span className="mono shrink-0 text-xs text-text-3">#{s.number}</span>
+              <span className="ref shrink-0 text-text-3">#{s.number}</span>
               <button
                 type="button"
                 onClick={() => void openExternal(s.url)}
@@ -484,7 +484,7 @@ function FormFields({
                       className={cn(
                         "chrome flex h-7 items-center gap-1.5 rounded-full px-3 text-xs font-[550] transition-[background-color,color,box-shadow] duration-150",
                         on
-                          ? "bg-signal-soft text-signal-text shadow-[inset_0_0_0_1px_var(--signal-line)]"
+                          ? "bg-text-1 text-ground"
                           : "text-text-2 shadow-[inset_0_0_0_1px_var(--line-2)] hover:text-text-1 hover:shadow-[inset_0_0_0_1px_var(--line-3)]",
                       )}
                     >

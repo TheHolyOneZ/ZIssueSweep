@@ -40,13 +40,13 @@ export function Switch({
       }}
       className={cn(
         "relative h-5 w-9 shrink-0 rounded-full transition-colors duration-200 disabled:opacity-45",
-        checked ? "bg-signal" : "bg-sunken shadow-[inset_0_0_0_1px_var(--line-3)]",
+        checked ? "bg-text-1" : "bg-sunken shadow-[inset_0_0_0_1px_var(--line-3)]",
       )}
     >
       <span
         className={cn(
           "absolute top-0.5 left-0.5 size-4 rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.4)] transition-transform duration-200 ease-[var(--ease-sweep)]",
-          checked ? "translate-x-4 bg-signal-ink" : "bg-text-2",
+          checked ? "translate-x-4 bg-ground" : "bg-text-3",
         )}
       />
     </button>
@@ -78,7 +78,7 @@ export function Checkbox({
       className={cn(
         "grid size-4 shrink-0 place-items-center rounded-xs transition-[background-color,box-shadow] duration-150",
         checked
-          ? "bg-signal text-signal-ink"
+          ? "bg-text-1 text-ground"
           : "shadow-[inset_0_0_0_1.5px_var(--line-3)] hover:shadow-[inset_0_0_0_1.5px_var(--text-3)]",
         className,
       )}
@@ -139,15 +139,11 @@ export function Segmented<T extends string>({
       role="radiogroup"
       aria-label={label}
       className={cn(
-        "chrome relative inline-flex shrink-0 items-center rounded-sm bg-sunken p-0.5 shadow-[inset_0_0_0_1px_var(--line-1)]",
+        "chrome relative inline-flex shrink-0 items-center rounded-sm bg-sunken p-0.5",
         size === "sm" ? "h-7" : "h-8",
       )}
     >
-      <span
-        ref={thumb}
-        aria-hidden
-        className="absolute top-0.5 bottom-0.5 left-0 rounded-[5px] bg-raised shadow-[inset_0_0_0_1px_var(--line-2),0_1px_2px_rgb(0_0_0/0.25)]"
-      />
+      <span ref={thumb} aria-hidden className="absolute top-0.5 bottom-0.5 left-0 rounded-xs bg-raised" />
       {options.map((o) => (
         <button
           key={o.value}
@@ -157,7 +153,7 @@ export function Segmented<T extends string>({
           data-value={o.value}
           onClick={() => onChange(o.value)}
           className={cn(
-            "relative z-[1] inline-flex h-full items-center gap-1.5 rounded-[5px] font-[550] transition-colors duration-150 [font-stretch:92%]",
+            "relative z-[1] inline-flex h-full items-center gap-1.5 rounded-xs font-[550] transition-colors duration-150",
             size === "sm" ? "px-2 text-xs" : "px-2.5 text-sm",
             o.value === value ? "text-text-1" : "text-text-3 hover:text-text-2",
           )}
@@ -165,7 +161,7 @@ export function Segmented<T extends string>({
           {o.icon && <Icon name={o.icon} size={14} />}
           {o.label}
           {o.count != null && (
-            <span className={cn("num text-xs", o.value === value ? "text-signal-text" : "text-text-4")}>
+            <span className={cn("num text-xs", o.value === value ? "text-text-2" : "text-text-3")}>
               {o.count}
             </span>
           )}
@@ -185,7 +181,7 @@ export const TextInput = forwardRef<
   return (
     <label
       className={cn(
-        "flex h-8 items-center gap-2 rounded-sm bg-sunken px-2.5 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)]",
+        "flex h-8 items-center gap-2 rounded-sm bg-sunken px-2.5 shadow-[inset_0_0_0_1px_var(--line-2)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)]",
         invalid && "shadow-[inset_0_0_0_1px_var(--danger)]",
         className,
       )}
@@ -212,7 +208,7 @@ export const TextArea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<H
         id={field?.id}
         aria-describedby={field?.note}
         className={cn(
-          "w-full resize-none rounded-sm bg-sunken px-3 py-2 text-sm text-text-1 shadow-[inset_0_0_0_1px_var(--line-2)] placeholder:text-text-4 focus-visible:shadow-[inset_0_0_0_1px_var(--signal-line),0_0_0_3px_var(--signal-soft)] focus-visible:outline-none",
+          "w-full resize-none rounded-sm bg-sunken px-3 py-2 text-sm text-text-1 shadow-[inset_0_0_0_1px_var(--line-2)] placeholder:text-text-4 focus-visible:shadow-[inset_0_0_0_1px_var(--focus-line),0_0_0_3px_var(--focus-soft)] focus-visible:outline-none",
           className,
         )}
         {...rest}

@@ -5,7 +5,7 @@ import { cn } from "@/ui/cx";
 
 const TONE = {
   late: "text-danger",
-  today: "text-signal-text font-[650]",
+  today: "text-text-1 font-[620]",
   soon: "text-text-2",
   later: "text-text-3",
 } as const;

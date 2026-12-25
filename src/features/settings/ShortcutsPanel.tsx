@@ -74,11 +74,11 @@ export function ShortcutsPanel({ s }: { s: FullSettings }) {
                     onClick={() => setCapturing(a.id)}
                     className={cn(
                       "flex h-7 min-w-24 items-center justify-end gap-1.5 rounded-sm px-2 hover:bg-hover",
-                      capturing === a.id && "shadow-[inset_0_0_0_1px_var(--signal-line)]",
+                      capturing === a.id && "shadow-[inset_0_0_0_1px_var(--focus-line)]",
                     )}
                   >
                     {capturing === a.id ? (
-                      <span className="text-xs text-signal-text">Press keys</span>
+                      <span className="text-xs text-text-1">Press keys</span>
                     ) : keys.length ? (
                       keys.slice(0, 2).map((k) => <Kbd key={k} keys={k} />)
                     ) : (

@@ -9,13 +9,12 @@ export const button = tv({
   base: "chrome group/btn relative inline-flex shrink-0 select-none items-center justify-center whitespace-nowrap font-[550] outline-offset-2 transition-[background-color,color,box-shadow,opacity] duration-150 disabled:pointer-events-none disabled:opacity-45 [font-stretch:94%]",
   variants: {
     tone: {
-      signal:
-        "bg-signal text-signal-ink shadow-[inset_0_-1px_0_rgb(0_0_0/0.18),inset_0_1px_0_rgb(255_255_255/0.25)] hover:brightness-[1.06]",
-      default:
-        "bg-raised text-text-1 shadow-[inset_0_0_0_1px_var(--line-2),inset_0_1px_0_rgb(255_255_255/0.04)] hover:bg-[color-mix(in_oklab,var(--raised),var(--text-1)_6%)]",
+      signal: "bg-text-1 text-ground hover:bg-[color-mix(in_oklab,var(--text-1)_86%,transparent)]",
+      lamp: "bg-signal text-signal-ink hover:shadow-[0_0_14px_var(--glow)] hover:brightness-[1.05]",
+      default: "bg-press text-text-1 hover:bg-[color-mix(in_oklab,var(--text-1)_16%,transparent)]",
       quiet: "text-text-2 hover:bg-hover hover:text-text-1 active:bg-press",
       danger:
-        "bg-[color-mix(in_oklab,var(--danger)_14%,transparent)] text-danger shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--danger)_35%,transparent)] hover:bg-[color-mix(in_oklab,var(--danger)_22%,transparent)]",
+        "bg-[color-mix(in_oklab,var(--danger)_14%,transparent)] text-danger hover:bg-[color-mix(in_oklab,var(--danger)_24%,transparent)]",
       ghost: "text-text-3 hover:text-text-1",
     },
     size: {
@@ -95,7 +94,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
           keys={keys}
           className={cn(
             "ml-0.5",
-            tone === "signal" && "[&_kbd]:bg-[rgb(0_0_0/0.14)] [&_kbd]:text-signal-ink [&_kbd]:shadow-none",
+            tone === "signal" &&
+              "[&_kbd]:bg-[color-mix(in_oklab,var(--ground)_15%,transparent)] [&_kbd]:text-ground",
+            tone === "lamp" && "[&_kbd]:bg-[rgb(0_0_0/0.13)] [&_kbd]:text-signal-ink",
           )}
         />
       )}

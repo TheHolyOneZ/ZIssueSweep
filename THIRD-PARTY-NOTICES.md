@@ -5,11 +5,10 @@ A few parts come from other projects and keep their own licenses. Their texts ar
 
 ## React Bits
 
-The radar, split-flap counter, click spark and title shuffle effects in `src/vendor/reactbits/` are
-components from [React Bits](https://reactbits.dev) by David Haz. They are not covered by the GPL. They stay
-under their own license, MIT with the Commons Clause: they may be used and shared as part of ZIssueSweep,
-but the components themselves may not be sold, sublicensed or redistributed on their own. The same text is
-in `src/vendor/reactbits/LICENSE.md`.
+The click spark effect in `src/vendor/reactbits/` is a component from [React Bits](https://reactbits.dev) by
+David Haz. It is not covered by the GPL. It stays under its own license, MIT with the Commons Clause: it may
+be used and shared as part of ZIssueSweep, but the component itself may not be sold, sublicensed or
+redistributed on its own. The same text is in `src/vendor/reactbits/LICENSE.md`.
 
 ```text
 MIT + Commons Clause License Condition v1.0

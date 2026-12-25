@@ -34,10 +34,11 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 
 **Triage**
 - **Open issues** comes first: every open issue with a repository's issues kept together, in the order you pick in Plan, ready to plan, assign, reply or close.
+- **One lamp per repository** in a strip under the title bar, on every screen. A lamp is lit while something there is unread and goes out when you have swept it. Point at one for its name, click it to see only that repository.
 - Lists for Unread, Planned today, Needs reply, Mentioned, Assigned, Review requests, Created by me, Snoozed, Stale and Everything, each with an Open / Closed / All switch and quick filters. Hide the ones you don't use and put the rest in your order in Settings → Lists; the first one is where the Inbox opens.
 - The sidebar's repositories sort by unread, recent activity or name, or in your own order: drag a repository or an owner where you want it, or move it with `Alt` `↑` / `↓`.
 - A filter language with highlighting and autocomplete (below). Save any filter as a view.
-- Keyboard first: `J`/`K` move a target lock through the list, `E` sweeps, `S` snoozes, `L` labels. Pressing a key makes its button flash, so you learn the keys as you go.
+- Keyboard first: `J`/`K` move through the list, `E` sweeps, `S` snoozes, `L` labels. Pressing a key makes its button flash, so you learn the keys as you go.
 - Swipe a row right to sweep it, left to snooze it. Select many with `X` or Shift-click and act on all of them.
 - **Sweep session**: one card at a time with big keys for sweep, reply, snooze, label, close and skip, a live tally of what you did, and undo for the last card.
 - Every change waits a few seconds before it reaches GitHub, so Undo really undoes it.
@@ -78,18 +79,18 @@ GitHub tells you about new issues by email, and its home feed doesn't show them 
 
 **Everything else**
 - **Board**: columns by label, assignee, milestone or state. Dragging a card between columns makes the change on GitHub.
-- **Overview**: unread and waiting-on-you counters, a radar of every repository by owner and by how recently it moved, 26 weeks of opened and closed items, and who has waited longest for you.
+- **Overview**: a wall of tiles, one per repository, dark when it is quiet and lit when something is unread. Below it, who has waited longest for you, totals, and 26 weeks of opened and closed items.
 - **Activity**: every change the sweeper saw, filterable, kept for 90 days.
 - **Repositories**: pin, mute, exclude, recolor, add and remove, and choose whether each one sweeps everything or only your threads.
 - **Start over** in Settings → Data: rescan everything from scratch while keeping your accounts and preferences, or reset everything back to a fresh install.
-- **Appearance**: seven themes (Night watch, Blackout for OLED screens, Dusk, Forest, High contrast, Day watch and Sepia) or match the system. Four signal colors (sodium amber, helium pink, mercury cyan, xenon white). The item your keys act on is marked with an outline, corner brackets or just a tint. Rounded or sharp corners, zoom from 90 to 140 percent (`Ctrl +`, `Ctrl −`, `Ctrl 0`), repository names with or without their owner, cozy or compact rows, a startup animation you can turn off, and Full, Calm or Off motion. The system's reduce-motion setting counts as Calm.
+- **Appearance**: seven themes (Night watch, Blackout for OLED screens, Dusk, Forest, High contrast, Day watch and Sepia) or match the system. Four signal colors (sodium amber, helium pink, mercury cyan, xenon white), used only for what is unread or waiting for you. The item your keys act on is marked with an outline, corner brackets or just a tint. Rounded or sharp corners, zoom from 90 to 140 percent (`Ctrl +`, `Ctrl −`, `Ctrl 0`), repository names with or without their owner, cozy or compact rows, a startup animation you can turn off, and Full, Calm or Off motion. The system's reduce-motion setting counts as Calm.
 - **Sound**: short sounds for sweeping, snoozing, closing, sending, merging, notices and errors, in three sets (Sonar, Relay, Glass), with a volume slider. "Everything" adds a tick for moving through lists. They're synthesized as they play, so there are no audio files.
 - **On every system**: system notifications on Windows, macOS and Linux (Settings → Notifications has a test button), the tray on all three (a template icon that follows the macOS menu bar), clicking the Dock icon on macOS brings back a window closed to the tray, tokens in the system keychain (Keychain, Credential Manager, Secret Service), and start on login. On Linux with NVIDIA's driver, WebKitGTK's DMA-BUF renderer is switched off automatically, because it often draws a blank window there. On Wayland, desktops decide whether apps may use global shortcuts; Settings says how to bind one in your desktop if it doesn't react.
 - Command palette (`Ctrl/⌘ K`) that searches titles and comments, runs any command and jumps to any repository.
 
 <table>
 <tr>
-<td><img src="docs/screenshots/overview.jpg" alt="Overview with the repository radar" /></td>
+<td><img src="docs/screenshots/overview.jpg" alt="Overview with a lit tile for every repository that has something unread" /></td>
 <td><img src="docs/screenshots/board.jpg" alt="Triage board" /></td>
 </tr>
 <tr>
@@ -265,13 +266,13 @@ Build installers for your platform:
 pnpm tauri build
 ```
 
-Pushing a `v*` tag runs the release workflow. It builds the Windows `.exe` and `.msi`, one macOS `.dmg` for Apple silicon and Intel, and the Linux `.deb`, `.rpm` and `.AppImage`, then attaches them with a `SHA256SUMS.txt` to a draft release. You can also start it by hand. Publishing that draft creates the tag, and a release that already has its files is not built again.
+Pushing a `v*` tag runs the release workflow. It builds the Windows `.exe` and `.msi`, one macOS `.dmg` for Apple silicon and Intel, and the Linux `.deb`, `.rpm` and `.AppImage`, then attaches them with a `SHA256SUMS.txt` to a draft release. You can also start it by hand. Every run ends in a fresh draft whose text comes from this version's section in `CHANGELOG.md`, replaces an older draft and leaves a published release alone.
 
 ## License
 
 ZIssueSweep is free software, licensed under the [GNU General Public License v3.0 or later](LICENSE). A few parts keep their own licenses; their full texts are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which is also installed with the app.
 
-- The radar, split-flap counter, spark and title effects in `src/vendor/reactbits` come from [React Bits](https://reactbits.dev) by David Haz. They stay under their own license, MIT with the Commons Clause, not the GPL: they ship as part of ZIssueSweep, but the components themselves may not be sold or redistributed on their own.
+- The spark effect in `src/vendor/reactbits` comes from [React Bits](https://reactbits.dev) by David Haz. It stays under its own license, MIT with the Commons Clause, not the GPL: it ships as part of ZIssueSweep, but the component itself may not be sold or redistributed on its own.
 - Animation runs on [GSAP](https://gsap.com) under its standard no-charge license.
 - Icons are drawn on [Lucide](https://lucide.dev)'s geometry (ISC).
 - Archivo and Martian Mono are licensed under the SIL Open Font License.

@@ -78,7 +78,7 @@ export function SubIssues({ detail }: { detail: ItemDetail }) {
           className="mb-2 flex w-full items-center gap-2 text-left text-[13px] text-text-2 hover:text-text-1"
         >
           <Icon name="tasks" size={14} className="text-text-3" />
-          Part of <span className="mono text-text-3">#{s.parent.number}</span>
+          Part of <span className="num text-text-3">#{s.parent.number}</span>
           <span className="truncate text-text-1">{s.parent.title}</span>
         </button>
       )}
@@ -117,7 +117,7 @@ export function SubIssues({ detail }: { detail: ItemDetail }) {
                 >
                   {x.title}
                 </button>
-                <span className="mono shrink-0 text-[11px] text-text-3">#{x.number}</span>
+                <span className="ref shrink-0 text-text-3">#{x.number}</span>
                 {x.id != null && s.can.triage && (
                   <IconButton
                     icon="x"

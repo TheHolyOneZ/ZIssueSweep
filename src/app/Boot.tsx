@@ -6,18 +6,7 @@ import { play, warmAudio } from "./sound";
 const SIGNAL = "var(--signal)";
 const NAME = "ZIssueSweep";
 
-const BLIPS: [number, number][] = [
-  [24, 150],
-  [71, 196],
-  [118, 122],
-  [163, 182],
-  [212, 140],
-  [251, 205],
-  [298, 168],
-  [337, 116],
-];
-const SWEEP_AT = 0.1;
-const SWEEP_FOR = 1.05;
+const LAMPS = 24;
 
 function whenCalm(minMs = 250, maxMs = 1200, streak = 5): Promise<void> {
   return new Promise((resolve) => {
@@ -32,12 +21,6 @@ function whenCalm(minMs = 250, maxMs = 1200, streak = 5): Promise<void> {
     };
     requestAnimationFrame(tick);
   });
-}
-
-function beamTime(angle: number): number {
-  const y = ((((angle + 90) % 360) + 360) % 360) / 360;
-  const p = y < 0.5 ? Math.sqrt(y / 2) : 1 - Math.sqrt((1 - y) * 2) / 2;
-  return SWEEP_AT + p * SWEEP_FOR;
 }
 
 export function Boot({
@@ -97,11 +80,8 @@ export function Boot({
     gsap.set(q("[data-part]"), { autoAlpha: 0 });
     gsap.set(q("[data-stroke]"), { drawSVG: "0% 0%" });
     gsap.set(corners, { x: (i) => away[i]!.x, y: (i) => away[i]!.y, scale: 2.4, autoAlpha: 0 });
-    gsap.set(q("[data-ring]"), { scale: 0.35, autoAlpha: 0 });
-    gsap.set(q("[data-sweep]"), { rotation: -90, autoAlpha: 0 });
     gsap.set(q("[data-name]"), { autoAlpha: 0 });
-    gsap.set(q("[data-blip]"), { autoAlpha: 0, scale: 0.4 });
-    gsap.set(q("[data-shock]"), { autoAlpha: 0, scale: 0.6 });
+    gsap.set(q("[data-bulb]"), { opacity: 0 });
     gsap.set(q("[data-seam]"), { autoAlpha: 0, scaleX: 0.2 });
 
     const tl = gsap.timeline({
@@ -110,30 +90,10 @@ export function Boot({
       defaults: { ease: "sweep" },
     });
     tl.call(() => play("boot"), [], 0.05)
+      .to(q("[data-name]"), { autoAlpha: 1, duration: 0.12 }, 0.05)
       .to(corners, { x: 0, y: 0, scale: 1, autoAlpha: 1, duration: 0.55, ease: "lock", stagger: 0.05 }, 0)
-      .to(q("[data-sweep]"), { autoAlpha: 1, duration: 0.2 }, SWEEP_AT)
-      .to(q("[data-sweep]"), { rotation: 270, duration: SWEEP_FOR, ease: "power1.inOut" }, SWEEP_AT)
-      .to(q("[data-sweep]"), { autoAlpha: 0, duration: 0.3 }, 0.9)
-      .to(
-        q("[data-ring]"),
-        {
-          keyframes: [
-            { scale: 0.35, autoAlpha: 0, duration: 0 },
-            { scale: 1, autoAlpha: 0.9, duration: 0.35 },
-            { scale: 1.7, autoAlpha: 0, duration: 0.55, ease: "power1.in" },
-          ],
-          stagger: 0.16,
-        },
-        0.2,
-      );
-    q("[data-blip]").forEach((b, i) => {
-      const at = beamTime(BLIPS[i]![0]);
-      tl.to(b, { autoAlpha: 1, scale: 1.6, duration: 0.08, ease: "power2.out" }, at).to(
-        b,
-        { autoAlpha: 0.22, scale: 1, duration: 0.7, ease: "power1.out" },
-        at + 0.08,
-      );
-    });
+      .to(q("[data-bulb]"), { opacity: 1, duration: 0.05, stagger: 0.026, ease: "none" }, 0.12)
+      .to(q("[data-bulb]"), { opacity: 0, duration: 0.45, stagger: 0.012, ease: "power1.out" }, 1.0);
     tl.to(q("[data-part='top']"), { autoAlpha: 1, duration: 0.01 }, 0.42)
       .fromTo(
         q("[data-part='top']"),
@@ -162,12 +122,8 @@ export function Boot({
         { autoAlpha: 1, scale: 1, duration: 0.4, ease: "back.out(3)" },
         1.02,
       )
-      .to(q("[data-shock]"), { autoAlpha: 0.9, scale: 0.75, duration: 0.05 }, 1.06)
-      .to(q("[data-shock]"), { autoAlpha: 0, scale: 2.1, duration: 0.6, ease: "power2.out" }, 1.11)
       .to(corners, { scale: 1.08, duration: 0.09, ease: "power2.out" }, 1.06)
       .to(corners, { scale: 1, duration: 0.3, ease: "back.out(2.4)" }, 1.15)
-      .to(q("[data-blip]"), { autoAlpha: 0, duration: 0.35 }, 1.25)
-      .to(q("[data-name]"), { autoAlpha: 1, duration: 0.2 }, 0.95)
       .to(
         q("[data-word]"),
         { duration: 0.6, scrambleText: { text: NAME, chars: "ZISWEP01/#", speed: 0.7, revealDelay: 0.2 } },
@@ -238,36 +194,6 @@ export function Boot({
         />
       </div>
       <div className="absolute top-[46%] left-1/2 -translate-x-1/2 -translate-y-1/2">
-        {[0, 1, 2].map((i) => (
-          <span
-            key={i}
-            data-ring
-            className="invisible absolute top-1/2 left-1/2 size-[420px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[inset_0_0_0_1px_var(--signal-line)]"
-          />
-        ))}
-        {BLIPS.map(([angle, r]) => (
-          <span
-            key={angle}
-            data-blip
-            className="invisible absolute top-1/2 left-1/2 -mt-1 -ml-1 size-2 rounded-full bg-signal shadow-[0_0_10px_2px_var(--signal-line)]"
-            style={{
-              translate: `${Math.sin((angle * Math.PI) / 180) * r}px ${-Math.cos((angle * Math.PI) / 180) * r}px`,
-            }}
-          />
-        ))}
-        <span
-          data-shock
-          className="invisible absolute top-1/2 left-1/2 size-[230px] -translate-x-1/2 -translate-y-1/2 rounded-full shadow-[inset_0_0_0_2px_var(--signal),0_0_24px_var(--signal-soft)]"
-        />
-        <span
-          data-sweep
-          className="invisible absolute top-1/2 left-1/2 size-[560px] -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{
-            background: `conic-gradient(from 0deg, transparent 0deg, transparent 290deg, color-mix(in oklab, ${SIGNAL} 18%, transparent) 340deg, color-mix(in oklab, ${SIGNAL} 55%, transparent) 359deg, transparent 360deg)`,
-            WebkitMaskImage: "radial-gradient(circle, #000 0, #000 62%, transparent 70%)",
-            maskImage: "radial-gradient(circle, #000 0, #000 62%, transparent 70%)",
-          }}
-        />
         <svg
           aria-hidden="true"
           data-mark
@@ -338,9 +264,19 @@ export function Boot({
       >
         <span
           data-word
-          className="inline-block min-w-[9ch] text-center text-[26px] font-[700] tracking-[0.01em] text-text-1 [font-stretch:72%]"
+          className="inline-block min-w-[9ch] text-center text-[24px] font-[620] tracking-[-0.02em] text-text-1 [font-stretch:108%]"
         >
           {level === "calm" ? NAME : ""}
+        </span>
+        <span className="mt-5 flex w-[384px] gap-1">
+          {Array.from({ length: LAMPS }, (_, i) => (
+            <span key={i} className="relative h-1 flex-1 rounded-[1px] bg-line-2">
+              <span
+                data-bulb
+                className="absolute inset-0 rounded-[1px] bg-signal opacity-0 shadow-[0_0_7px_var(--glow)]"
+              />
+            </span>
+          ))}
         </span>
       </div>
     </div>

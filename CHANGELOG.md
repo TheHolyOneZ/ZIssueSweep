@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.0.4
+
+A sweep no longer breaks when a repository was deleted and created again under the same name, and the whole app has a new look built around one idea: if it's lit, it needs you.
+
+- Fixed: "UNIQUE constraint failed: repos.host, repos.owner, repos.name" stopped every sweep once a repository had been deleted and created again, or renamed so that another one took its name. Signing in again couldn't help, because the problem was in the app's own database. It heals by itself on the first sweep, and the new repository keeps your pin, mute, color and sweep settings.
+- A problem in the app's own database now says so. Before, it was shown as an "Unexpected response from GitHub", which sent you looking at your token.
+- A strip of lamps under the title bar shows every repository on every screen. A lamp is lit while its repository has something unread and goes out when you've swept it. Point at one for its name, click it to see only that repository. A running sweep moves along the strip.
+- Overview is a wall of repository tiles now: dark when quiet, tinted with one or two unread, bright from three. It replaces the radar, where busy repositories piled up in the middle.
+- The sections have names in the title bar instead of icons down the side, so the lists and the reading pane have more room. In a narrow window they shrink to icons.
+- Color means something. Only what waits for you is in the signal color: unread items, your turn, mentions and review requests. Buttons, tabs, switches and the focus marker are neutral.
+- Rows start with the title, then a line of the text, then the repository and labels. Labels are a dot and a word, and comments are no longer boxed in.
+- With nothing open, the reading pane shows how much is unread and the keys to start with.
+- All seven themes were redrawn, and small gray text is easier to read in every one of them.
+- The outline that marks the focused row could show up around the row from before, for example after a filter change. It lands on the right one now.
+- Overview called items closed in the last 30 days "Closed this week". It says 30 days now.
+
 ## 1.0.3
 
 Your own comments stay read, the sidebar sorts repositories the way you want, and Reopen shows only where GitHub allows it.
